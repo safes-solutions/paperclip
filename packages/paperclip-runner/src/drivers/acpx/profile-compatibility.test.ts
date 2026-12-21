@@ -8,6 +8,7 @@ describe("historical ACPX profile decoding", () => {
     expect(isSupportedAcpxProfileVersion("copilot", 17)).toBe(true);
     expect(isSupportedAcpxProfileVersion("pi", 17)).toBe(true);
     expect(isSupportedAcpxProfileVersion("pi", 18)).toBe(true);
+    expect(isSupportedAcpxProfileVersion("pi", 28)).toBe(true);
     expect(isSupportedAcpxProfileVersion("pi", 23)).toBe(true);
     expect(isSupportedAcpxProfileVersion("cursor", 15)).toBe(true);
     expect(isSupportedAcpxProfileVersion("cursor", 16)).toBe(false);

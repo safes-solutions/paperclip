@@ -26,6 +26,7 @@ GITHUB_OIDC_PROVIDER_ARN="${PAPERCLIP_AWS_AGENTCORE_GITHUB_OIDC_PROVIDER_ARN:-}"
 GITHUB_REPOSITORY="paperclipai/paperclip"
 GITHUB_ENVIRONMENT="runner-e2e-paid"
 CONTEXT_PREFIX=""
+AUDIT_BUCKET=""
 DRY_RUN=false
 FORCE=false
 YES=false
@@ -44,6 +45,7 @@ usage() {
     "  --github-oidc-provider-arn ARN  optional account-local GitHub Actions OIDC provider" \
     "  --github-repository OWNER/REPO  exact repository admitted by OIDC trust (default: $GITHUB_REPOSITORY)" \
     "  --github-environment NAME       exact protected environment admitted by OIDC trust (default: $GITHUB_ENVIRONMENT)" \
+    "  --audit-bucket NAME  separate preconfigured S3 access and VPC log destination" \
     "  --context-prefix PFX S3 prefix dedicated to this qualified profile" \
     "  --dry-run            validate and print changes without deployment" \
     "  --replace-failed-stack  explicitly replace an owned ROLLBACK_COMPLETE stack" \
@@ -64,6 +66,7 @@ while [[ $# -gt 0 ]]; do
     --github-oidc-provider-arn) GITHUB_OIDC_PROVIDER_ARN="$2"; shift 2 ;;
     --github-repository) GITHUB_REPOSITORY="$2"; shift 2 ;;
     --github-environment) GITHUB_ENVIRONMENT="$2"; shift 2 ;;
+    --audit-bucket) AUDIT_BUCKET="$2"; shift 2 ;;
     --context-prefix) CONTEXT_PREFIX="$2"; shift 2 ;;
     --dry-run) DRY_RUN=true; shift ;;
     --replace-failed-stack) REPLACE_FAILED_STACK=true; shift ;;
@@ -109,6 +112,10 @@ fi
 if [[ ! "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ || ! "$GITHUB_ENVIRONMENT" =~ ^[A-Za-z0-9_.-]+$ ]]; then
   printf 'GitHub OIDC trust requires exact OWNER/REPO and environment names.\n' >&2
   exit 2
+fi
+if [[ -n "$AUDIT_BUCKET" && ! "$AUDIT_BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$ ]]; then
+  printf '%s\n' 'Invalid audit bucket name.' >&2
+  exit 1
 fi
 if [[ -z "$CONTEXT_PREFIX" ]]; then CONTEXT_PREFIX="paperclip/agentcore/$STACK_NAME"; fi
 if [[ ! "$CONTEXT_PREFIX" =~ ^[a-z0-9][a-z0-9/_-]{1,127}$ || "$CONTEXT_PREFIX" == /* || "$CONTEXT_PREFIX" == */ || "$CONTEXT_PREFIX" == *//* || "/$CONTEXT_PREFIX/" == */./* || "/$CONTEXT_PREFIX/" == */../* ]]; then
@@ -323,6 +330,11 @@ provision() {
   printf 'Stack: %s\nRegion: %s\nMode: %s\nModel: %s\nTrusted principal: %s\n' \
     "$STACK_NAME" "$AWS_REGION_NAME" "$DEPLOYMENT_MODE" "$MODEL_ID" "$TRUSTED_PRINCIPAL"
   printf 'Expected charges: Bedrock model tokens, AgentCore Runtime active time, Memory storage/requests, and (private mode) VPC endpoints.\n'
+  if [[ -z "$AUDIT_BUCKET" ]]; then
+    printf '%s\n' 'No audit bucket specified. New stacks will lack access and VPC reject logs.' >&2
+  else
+    printf '%s\n' 'Verify the audit bucket policies, retention and logging charges before provisioning.'
+  fi
   if $DRY_RUN; then
     printf 'Dry run complete; the template is syntactically valid and no resources were changed.\n'
     return
@@ -366,6 +378,7 @@ provision() {
     --parameter-overrides \
       "EnvironmentName=development" "DeploymentMode=$DEPLOYMENT_MODE" \
       "HarnessEndpointName=$ENDPOINT_NAME" \
+      ${AUDIT_BUCKET:+"AuditBucket=$AUDIT_BUCKET"} \
       "ContextPrefix=$CONTEXT_PREFIX" \
       "TrustedRunnerPrincipalArn=$TRUSTED_PRINCIPAL" \
       "GitHubOidcProviderArn=$GITHUB_OIDC_PROVIDER_ARN" \

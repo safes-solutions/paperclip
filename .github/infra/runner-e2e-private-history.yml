@@ -3,11 +3,24 @@ Description: Private bounded Paperclip eval evidence and reports; no CDN reader
 Parameters:
   BucketName:
     Type: String
+  HistoryKmsKeyArn:
+    Type: String
+    Description: Regional customer-managed KMS key for private evaluation objects
+    AllowedPattern: '^arn:[a-z0-9-]+:kms:[a-z0-9-]+:[0-9]{12}:key/[a-zA-Z0-9-]+$'
+  AccessLogsBucket:
+    Type: String
+    Description: Existing private SSE-S3 log destination in this account and region
+    AllowedPattern: '^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
   GitHubRepository:
     Type: String
     Default: paperclipai/paperclip
   GitHubOidcProviderArn:
     Type: String
+Rules:
+  SeparateLogDestination:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref BucketName, !Ref AccessLogsBucket]]
+        AssertDescription: Use a separate bucket to avoid recursive server access logging.
 Resources:
   PrivateHistoryBucket:
     Type: AWS::S3::Bucket
@@ -28,7 +41,12 @@ Resources:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !Ref HistoryKmsKeyArn
+            BucketKeyEnabled: false
+      LoggingConfiguration:
+        DestinationBucketName: !Ref AccessLogsBucket
+        LogFilePrefix: !Sub 'paperclip/private-history/${AWS::StackName}/'
       LifecycleConfiguration:
         Rules:
           - Id: BoundedEvalRetentionV1
@@ -60,6 +78,27 @@ Resources:
             Condition:
               Bool:
                 aws:SecureTransport: 'false'
+          # Requests without encryption headers use the configured bucket key.
+          - Sid: DenyExplicitEncryptionOverride
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${PrivateHistoryBucket.Arn}/*'
+            Condition:
+              'Null':
+                s3:x-amz-server-side-encryption: 'false'
+              StringNotEquals:
+                s3:x-amz-server-side-encryption: aws:kms
+          - Sid: DenyDifferentKmsKey
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${PrivateHistoryBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                s3:x-amz-server-side-encryption: aws:kms
+              StringNotEquals:
+                s3:x-amz-server-side-encryption-aws-kms-key-id: !Ref HistoryKmsKeyArn
           - Sid: DenyUnconditionalWrites
             Effect: Deny
             Principal: '*'
@@ -102,6 +141,17 @@ Resources:
                   - s3:GetBucketOwnershipControls
                   - s3:GetBucketPolicy
                 Resource: !GetAtt PrivateHistoryBucket.Arn
+              - Sid: UseHistoryKeyThroughS3
+                Effect: Allow
+                Action:
+                  - kms:GenerateDataKey
+                  - kms:Decrypt
+                Resource: !Ref HistoryKmsKeyArn
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 's3.${AWS::Region}.${AWS::URLSuffix}'
+                  StringLike:
+                    kms:EncryptionContext:aws:s3:arn: !Sub '${PrivateHistoryBucket.Arn}/runner-e2e-private/bounded-v1/*'
               - Sid: RetainAndReadPrivateArtifacts
                 Effect: Allow
                 Action:

@@ -16,10 +16,10 @@
 # installs the locked dependency tree; the existence assertions below keep
 # their committed inputs and outputs covered by this probe regardless.
 #
-# node:24-slim — the runner requires Node >= 24.11 and the production
+# node:24.24.0-slim — the runner requires Node >= 24.11 and the production
 # image builds on Node 24; the digest pin keeps the security gate's own
 # runtime immutable.
-FROM node:24-slim@sha256:ba849c60be29959425b8734d57b8b4b7d56f98edd9504c9af091d5281095a71e
+FROM node:24.24.0-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 WORKDIR /context
 COPY . .
 # Verify ACPX release declarations against the exact Docker context.
@@ -53,10 +53,12 @@ RUN node -e ' \
 # ajv is installed in an isolated directory (the runner's own package.json
 # uses workspace: ranges npm cannot install from) and symlinked in so ESM
 # resolution finds it from the scripts' location.
+WORKDIR /probe-deps
 RUN AJV_RANGE="$(node -p "require('/context/packages/paperclip-runner/package.json').dependencies.ajv")" \
- && mkdir /probe-deps && cd /probe-deps && npm init -y >/dev/null \
+ && npm init -y >/dev/null \
  && npm install --ignore-scripts --no-audit --no-fund "ajv@${AJV_RANGE}" \
- && ln -s /probe-deps/node_modules /context/packages/paperclip-runner/node_modules \
- && cd /context/packages/paperclip-runner \
- && node scripts/generate-capability-contract.mjs --check \
+ && ln -s /probe-deps/node_modules /context/packages/paperclip-runner/node_modules
+WORKDIR /context/packages/paperclip-runner
+USER node
+RUN node scripts/generate-capability-contract.mjs --check \
  && node scripts/check-capability-inventory.mjs

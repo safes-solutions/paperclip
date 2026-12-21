@@ -12,7 +12,7 @@ const buildRunnerNeeds =
 const buildRemoteProviderPackNeeds =
   /needs:\s*\[\s*authorize,\s*target_lock,\s*catalog,\s*daytona_image,\s*build_runner_artifacts,?\s*\]/u;
 const everydayOracleImage =
-  "python@sha256:9d2e5553305c7c7b0097999bb17187c69b921ccd6bc9d40e4bb5ebe652c00285";
+  "python@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534";
 
 describe("public repository paid workflow security", () => {
   it("keeps the manual hosted Linux image build credential-free and pins the authorized target", async () => {

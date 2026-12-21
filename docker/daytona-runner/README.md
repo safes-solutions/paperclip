@@ -32,8 +32,33 @@ Cursor CLI 2026.10.01-e373342, and GitHub CLI 2.102.0 in the sandbox layer.
 The native Cursor provider uses its separately verified distribution, pinned to
 2026.09.26-dd393fe; it does not use the sandbox layer’s global Cursor executable.
 Grok CLI 1.0.46 supports the current
-[Grok 4.7](https://docs.x.ai/developers/grok-4-7) model family. Hermes stays
-at 0.19.0, the newest release on PyPI.
+[Grok 4.7](https://docs.x.ai/developers/grok-4-7) model family. The last PyPI build of Hermes, 0.19.0, still carries security advisories.
+The image now uses the [upstream v1.0.8 release](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.8)
+with an isolated Python 3.14.11 runtime. The Dockerfile checks the archive
+digest before extraction. It installs the source tree in editable mode so
+bundled runtime assets stay available. The runtime user cannot write to it.
+
+For a new Hermes release, update the source commit, archive checksum, Docker
+install stamp and [Python pins](requirements.txt) together. Resolve the default
+dependencies on Linux AMD64 with Python 3.14 and check them against the
+gateway smoke image, which also includes the Anthropic extra. Re-run the
+Daytona image contract and gateway smoke tests before promotion.
+
+**Release check for both Hermes images.** The upstream source declares
+`hermes-agent` 1.0.6 in Python metadata. The CLI and Docker stamp identify the
+verified v1.0.8 commit. The published advisories for
+[CVE-2026-10221](https://github.com/advisories/GHSA-xq8w-9jvx-gm3v),
+[CVE-2026-10224](https://github.com/advisories/GHSA-pmqc-57g8-c22c) and
+[CVE-2026-14625](https://github.com/advisories/GHSA-5p65-6hm5-c89p) cover
+the final PyPI release and identify no patched PyPI version. Verify the
+upstream fixes before approving a rollout.
+
+Hermes still requires `httpx[socks]==0.28.1`, covered by
+[CVE-2026-142228](https://github.com/advisories/GHSA-f8mw-528c-5fc8).
+Keep the smoke gateway isolated and limit runner access to trusted upstream
+endpoints. Do not expose this build to untrusted responses pending a compatible
+upstream fix. Replacing the library globally would bypass the
+[SDK dependency contracts](https://pydantic.dev/docs/httpx2/get-started/migration/).
 
 Keep the patched ACP bridge versions separate from their CLI runtime pins.
 Their executable digests do not change when only the runtime dependency
@@ -106,8 +131,8 @@ full Git SHA as `PAPERCLIP_RUNNER_SOURCE_REVISION`.
 Do not bake provider credentials, Paperclip bootstrap tickets, or Daytona
 preview tokens into this image. They remain per-run secret material.
 
-The provider-pack build pins the official Linux x64 Node 24.21.0 image by
-manifest digest. Its bundled Undici is 7.29.1, which fixes
+The provider-pack build pins the official Linux x64 Node 24.24.0 image by
+manifest digest. Its bundled Undici is 7.30.4, which includes the fix for
 [GHSA-3wwx-pv8p-q78v](https://github.com/advisories/GHSA-3wwx-pv8p-q78v).
 Pi separately verifies its private Node executable and nested npm dependency;
 changing the outer interpreter does not replace either provider-owned pin.

@@ -12,8 +12,8 @@ COPY packages/paperclip-runner/protocol ../protocol
 RUN cargo build --locked --release -j 2 -p paperclip-runner-core --bin paperclip-runnerd \
     && strip /workspace/packages/paperclip-runner/runner/target/release/paperclip-runnerd
 
-FROM node:24.21.0-bookworm@sha256:5a750d3be5e5c80275f8c9a5367c3aed99c2875656590c8d0701c7ee687f5f0a AS provider-pack-build
-RUN corepack enable && corepack prepare pnpm@9.15.4 --activate
+FROM node:24.24.0-bookworm@sha256:6d0f2491e51b4048eed896495be5b492622e469ccfd8f232ca01304ad639c40c AS provider-pack-build
+RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
 # Bound build-time memory on hosts that expose many CPUs but little RAM.
 # These settings belong only to this build stage, never the runtime image.
 ENV NODE_OPTIONS=--max-old-space-size=1024 \
@@ -33,9 +33,8 @@ COPY cli/package.json ./cli/package.json
 # The complete resolved lock (including transitive integrity hashes) is reviewed.
 # Reject registry-time drift BEFORE installing packages or running lifecycle code.
 # Refresh this digest together with source/provider dependency changes.
-ARG PAPERCLIP_RUNNER_LOCK_SHA256=342a01e487a68d0ad9cb8d8852a0ffed4dd7b0fa58e2e047d1064e9340fe6f57
-# pnpm 9 subtracts PNPM_WORKERS from available CPUs; it is not a worker count.
-# Subtract all available CPUs to select its minimum (one tarball worker).
+ARG PAPERCLIP_RUNNER_LOCK_SHA256=6ed40333c7d398eeef91f1842d671627440faf45a7eb162e868c1085e4652bf4
+# Limit tarball workers on hosts exposing many CPUs to the build.
 RUN export PNPM_WORKERS="$(node -p 'require("node:os").availableParallelism()')" \
     && printf '%s  pnpm-lock.yaml\n' "${PAPERCLIP_RUNNER_LOCK_SHA256}" > /tmp/provider-lock.sha256 \
     && sha256sum -c /tmp/provider-lock.sha256 \
@@ -50,6 +49,21 @@ RUN export PNPM_WORKERS="$(node -p 'require("node:os").availableParallelism()')"
       node packages/paperclip-runner/scripts/build-provider-pack.mjs /provider-pack \
         "--candidate-providers=${PAPERCLIP_RUNNER_CANDIDATE_PROVIDERS}" \
     && chmod -R a+rX /provider-pack
+
+FROM python:3.14.11-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85 AS hermes-build
+# PyPI stopped at 0.19.0. Use the reviewed Nous Research v1.0.8 source archive.
+COPY docker/daytona-runner/requirements.txt /tmp/requirements.txt
+RUN cp -a /usr/local /opt/hermes \
+    && /opt/hermes/bin/python3.14 -m pip install --only-binary=:all: --no-cache-dir -r /tmp/requirements.txt
+RUN python -c "import urllib.request; urllib.request.urlretrieve('https://codeload.github.com/NousResearch/hermes-agent/tar.gz/a6a705983d77be85fa50121eb5f7768f4f6c321d', '/tmp/hermes.tar.gz')" \
+    && echo 'eb18b541bca1e2d770fdfba217aa4dff64ada7cb783e058952cb822010ed12a6  /tmp/hermes.tar.gz' | sha256sum -c -
+# Upstream requires an editable source install so bundled runtime assets remain available.
+RUN --network=none mkdir /opt/hermes/source \
+    && tar -xzf /tmp/hermes.tar.gz -C /opt/hermes/source --strip-components=1 \
+    && /opt/hermes/bin/python3.14 -m pip install --no-deps --no-build-isolation --no-cache-dir -e /opt/hermes/source \
+    && /opt/hermes/bin/python3.14 -m pip check \
+    && printf 'docker\n' > /opt/hermes/source/.install_method \
+    && printf '%s\n' '{"schemaVersion":2,"commit":"a6a705983d77be85fa50121eb5f7768f4f6c321d","baseVersion":"1.0.8","distance":0,"distribution":"docker","source":"docker","updateMechanism":"external"}' > /opt/hermes/source/install-stamp.json
 
 # Fleet sandbox base image. Keep this section aligned with
 # paperclipai/paperclip-cloud/fleet-sandbox-image/Dockerfile. The only Paperclip
@@ -70,12 +84,9 @@ RUN npm uninstall -g @anthropic-ai/claude-code @openai/codex opencode-ai \
       @moonshot-ai/kimi-code@2.1.1 \
     && npm cache clean --force
 
-# Hermes requires Python >=3.11,<3.14; the image's default Python is newer.
-# Use the distro interpreter in a dedicated environment without changing PATH
-# or keeping an older Hermes CLI. Everything is installed before sandbox boot.
-# Debian 13 in the sandbox base already includes Python 3.13 and python3-venv.
-RUN /usr/bin/python3 -m venv /opt/hermes \
-    && /opt/hermes/bin/pip install --no-cache-dir hermes-agent==0.19.0 \
+# Keep the reviewed Python runtime private to Hermes and leave the sandbox interpreter intact.
+COPY --from=hermes-build /opt/hermes/ /opt/hermes/
+RUN --network=none /opt/hermes/bin/python3.14 -c "import hermes_cli.main, sqlite3" \
     && ln -sf /opt/hermes/bin/hermes /usr/local/bin/hermes
 
 ARG CURSOR_VERSION=2026.10.01-e373342

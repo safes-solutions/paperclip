@@ -3,7 +3,7 @@ ARG NODE_VERSION=24
 ARG TARGETARCH
 
 # ---------- Stage 1: build agent-shim ----------
-FROM golang:1.25-bookworm AS shim-build
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS shim-build
 ARG TARGETARCH
 WORKDIR /src
 COPY tools/agent-shim/ ./

@@ -18,6 +18,7 @@ export const DAYTONA_IMAGE_INPUT_PATHS = [
   ".dockerignore",
   ".npmrc",
   "docker/daytona-runner/Dockerfile",
+  "docker/daytona-runner/requirements.txt",
   "package.json",
   "patches",
   "pnpm-lock.yaml",
