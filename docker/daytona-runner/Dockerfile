@@ -33,7 +33,7 @@ COPY cli/package.json ./cli/package.json
 # The complete resolved lock (including transitive integrity hashes) is reviewed.
 # Reject registry-time drift BEFORE installing packages or running lifecycle code.
 # Refresh this digest together with source/provider dependency changes.
-ARG PAPERCLIP_RUNNER_LOCK_SHA256=6ed40333c7d398eeef91f1842d671627440faf45a7eb162e868c1085e4652bf4
+ARG PAPERCLIP_RUNNER_LOCK_SHA256=ebc0d8f88cebfdcb9b1a961a98f78db33601cbbd40de963dac5b9296b3ba43eb
 # Limit tarball workers on hosts exposing many CPUs to the build.
 RUN export PNPM_WORKERS="$(node -p 'require("node:os").availableParallelism()')" \
     && printf '%s  pnpm-lock.yaml\n' "${PAPERCLIP_RUNNER_LOCK_SHA256}" > /tmp/provider-lock.sha256 \

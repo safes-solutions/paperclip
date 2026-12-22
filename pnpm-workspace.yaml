@@ -13,6 +13,17 @@ packages:
   - ui
   - cli
 
+# The platform packages restore native library symlinks from pg-symlinks.json.
+# Only these pinned builds need that postinstall step (the Windows list is empty).
+allowBuilds:
+  "@embedded-postgres/darwin-arm64@18.1.0-beta.16": true
+  "@embedded-postgres/darwin-x64@18.1.0-beta.16": true
+  "@embedded-postgres/linux-arm@18.1.0-beta.16": true
+  "@embedded-postgres/linux-arm64@18.1.0-beta.16": true
+  "@embedded-postgres/linux-ia32@18.1.0-beta.16": true
+  "@embedded-postgres/linux-ppc64@18.1.0-beta.16": true
+  "@embedded-postgres/linux-x64@18.1.0-beta.16": true
+
 # Keep in sync with package.json#pnpm.patchedDependencies. Newer pnpm
 # versions read patch configuration only from the workspace manifest.
 patchedDependencies:

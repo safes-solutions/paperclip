@@ -111,6 +111,7 @@ try {
       "@paperclipai/paperclip-runner",
       "deploy",
       "--prod",
+      "--legacy", // This workspace links local packages instead of injecting copies.
       temporaryRoot,
     ],
     { cwd: workspaceRoot, encoding: "utf8", stdio: "inherit" },

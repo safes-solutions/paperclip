@@ -5,6 +5,10 @@ packages:
 allowBuilds:
   protobufjs: false
 
+# Mirror package.json for standalone installs with pnpm 11.
 overrides:
+  'shell-quote@<1.11.0': '1.11.0'
+  'follow-redirects@<1.16.2': '1.16.2'
+  '@grpc/grpc-js@>=1.14.0 <1.14.5': '1.14.5'
   'tar@>=7 <8.1.9': '^8.1.9'
   'ws@>=8 <8.23.4': '^8.23.4'

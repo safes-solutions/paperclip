@@ -19,6 +19,9 @@ import { withInstalledPackagePackInput } from "./lib/installed-package-pack.mjs"
 import { collectRunnerRuntimeDependencyRoots } from "./lib/runner-runtime-dependency-roots.mjs";
 
 const runnerRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const { packageManager } = JSON.parse(await readFile(resolve(runnerRoot, "../../package.json"), "utf8"));
+const pnpmVersion = /^pnpm@(\d+\.\d+\.\d+)(?:\+.*)?$/.exec(packageManager)?.[1];
+if (!pnpmVersion) throw new Error("Clean-consumer verification requires an exact workspace pnpm version");
 const scratchParent = process.env.PAPERCLIP_RUN_SCRATCH_DIR
   ?? process.env.PAPERCLIP_SCRATCH_DIR
   ?? tmpdir();
@@ -199,7 +202,7 @@ async function verifyRunnerConsumer({
     name: "paperclip-runner-clean-consumer",
     private: true,
     type: "module",
-    packageManager: "pnpm@9.15.4",
+    packageManager,
     dependencies: {
       "@paperclipai/paperclip-runner": `file:${runnerTarball}`,
     },
@@ -467,22 +470,22 @@ function run(command, args, cwd, { quiet = false, env = {}, inheritEnv = true } 
 
 function resolvePnpmInvocation() {
   const corepack = process.platform === "win32" ? "corepack.cmd" : "corepack";
-  const corepackProbe = spawnSync(corepack, ["pnpm@9.15.4", "--version"], {
+  const corepackProbe = spawnSync(corepack, [packageManager, "--version"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (corepackProbe.status === 0 && corepackProbe.stdout.trim() === "9.15.4") {
-    return { executable: corepack, prefixArgs: ["pnpm@9.15.4"] };
+  if (corepackProbe.status === 0 && corepackProbe.stdout.trim() === pnpmVersion) {
+    return { executable: corepack, prefixArgs: [packageManager] };
   }
   const direct = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
   const directProbe = spawnSync(direct, ["--version"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (directProbe.status === 0 && directProbe.stdout.trim() === "9.15.4") {
+  if (directProbe.status === 0 && directProbe.stdout.trim() === pnpmVersion) {
     return { executable: direct, prefixArgs: [] };
   }
-  throw new Error("Clean-consumer verification requires pnpm 9.15.4 via corepack or PATH");
+  throw new Error(`Clean-consumer verification requires pnpm ${pnpmVersion} via corepack or PATH`);
 }
 
 function capture(command, args, cwd) {

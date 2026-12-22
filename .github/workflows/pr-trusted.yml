@@ -335,6 +335,14 @@ jobs:
       - name: Verify release registry test coverage
         run: pnpm run test:release-registry
 
+      # This revision predates the separate upstream support lanes. Run the
+      # complete suites in a job already required by the verify aggregate.
+      - name: Runner support suite
+        run: pnpm test:e2e:runner:unit
+
+      - name: Sandbox provider tests
+        run: bash scripts/test-sandbox-providers.sh
+
       - name: Upload CI profile timings
         continue-on-error: true
         if: always() && env.PAPERCLIP_CI_PROFILE == 'true'
