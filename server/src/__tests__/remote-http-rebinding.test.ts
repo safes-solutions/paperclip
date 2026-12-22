@@ -380,25 +380,37 @@ describe("guarded remote HTTP fetch (PAP-17098 DNS rebinding)", () => {
     // This is why the headers deadline is a hard timer rather than
     // `req.setTimeout`: an idle timeout never fires against this peer, because
     // every trickled header line resets it.
+    let headerLinesSent = 0;
     const raw = netCreateServer((socket) => {
-      socket.write("HTTP/1.1 200 OK\r\n");
-      const beat = setInterval(() => socket.write("x-pad: keepalive\r\n"), 25);
+      let beat: ReturnType<typeof setInterval> | undefined;
       const stop = () => clearInterval(beat);
       socket.on("close", stop);
       socket.on("error", stop);
+      // Wait until the client has sent its request. An unsolicited response
+      // can be rejected while the transport is still verifying the socket.
+      socket.once("data", () => {
+        socket.write("HTTP/1.1 200 OK\r\n");
+        beat = setInterval(() => {
+          socket.write("x-pad: keepalive\r\n");
+          headerLinesSent += 1;
+        }, 25);
+      });
     });
     await new Promise<void>((resolve) => raw.listen(0, "127.0.0.1", resolve));
     const port = (raw.address() as AddressInfo).port;
     const network = routingSocketFactory({ [PUBLIC_ADDRESS]: port });
 
     try {
-      await expect(guardedRemoteHttpFetch(`http://${REBIND_HOST}/mcp`, {}, {
+      const failure = await guardedRemoteHttpFetch(`http://${REBIND_HOST}/mcp`, {}, {
         allowPrivateNetwork: false,
         lookup: async () => [{ address: PUBLIC_ADDRESS, family: 4 }],
         socketFactory: network.factory,
         responseTimeoutMs: 150,
         error: guardError,
-      })).rejects.toMatchObject({ code: "remote_http_response_timeout" });
+      }).catch((error) => error);
+      expect(headerLinesSent).toBeGreaterThan(0);
+      expect(failure).toMatchObject({ code: "remote_http_response_timeout" });
+      expect(readRemoteConnectionFailure(failure)).toBe("connection_timeout");
 
       await flush();
       expect(network.sockets.map((socket) => socket.destroyed)).toEqual([true]);

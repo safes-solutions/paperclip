@@ -21,10 +21,8 @@ import {
 const MIGRATION_FILE = "0230_better_auth_account_issuer.sql";
 const UNIQUE_INDEX = "account_issuer_account_id_uq";
 
-// Better Auth's own issuer helpers: `createLocalAccountIssuer("credential")`
-// for email/password and `createOAuthAccountIssuer(providerId)` for a social
-// provider that declares no issuer of its own. Sign-in looks the credential
-// account up by this exact value.
+// The server must use the same local namespaces as migration 0230 for
+// password accounts and social providers without an explicit issuer.
 const CREDENTIAL_ISSUER = "local:credential";
 const OAUTH_ISSUER_PREFIX = "local:oauth:";
 
@@ -41,14 +39,12 @@ async function migrationHash() {
 }
 
 describe("account issuer schema", () => {
-  it("declares the column Better Auth requires and the key it indexes on", () => {
+  it("keeps the required issuer and the unique key from migration 0230", () => {
     const config = getTableConfig(authAccounts);
     const issuer = config.columns.find((column) => column.name === "issuer");
     expect(issuer).toBeDefined();
     expect(issuer?.notNull).toBe(true);
 
-    // Better Auth declares `(issuer, accountId)` unique on the account model
-    // and resolves accounts by that pair.
     const unique = config.indexes.find((index) => index.config.name === UNIQUE_INDEX);
     expect(unique?.config.unique).toBe(true);
     expect(unique?.config.columns.map((column) => (column as { name: string }).name)).toEqual([

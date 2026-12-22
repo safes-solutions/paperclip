@@ -1,6 +1,13 @@
 import type { Request, RequestHandler } from "express";
 import type { IncomingHttpHeaders } from "node:http";
-import { betterAuth, type Auth } from "better-auth";
+import {
+  betterAuth,
+  type Auth,
+  type BetterAuthOptions,
+  type DBAdapter,
+  type DBTransactionAdapter,
+  type Where,
+} from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { toNodeHandler } from "better-auth/node";
 import type { Db } from "@paperclipai/db";
@@ -48,6 +55,52 @@ type BetterAuthInstance = BetterAuthHandlerTarget & BetterAuthSessionResolver;
 
 const AUTH_COOKIE_PREFIX_FALLBACK = "default";
 const AUTH_COOKIE_PREFIX_INVALID_SEGMENTS_RE = /[^a-zA-Z0-9_-]+/g;
+const CREDENTIAL_ISSUER = "local:credential";
+
+function scopeCredentialQuery<T extends { model: string; where?: Where[]; update?: Record<string, unknown> }>(query: T): T {
+  if (query.model !== "account") return query;
+  const where = query.where ?? [];
+  // The Drizzle adapter groups OR conditions together and ANDs the group
+  // with the other predicates. Never widen a pre-existing OR group.
+  if (where.some(({ connector }) => connector === "OR")) {
+    throw new Error("Cannot safely apply the account issuer to a disjunctive selector.");
+  }
+  const scope: Where[] = Object.hasOwn(query.update ?? {}, "password")
+    ? [
+        { field: "providerId", value: "credential" },
+        { field: "issuer", value: CREDENTIAL_ISSUER },
+      ]
+    : [
+        { connector: "OR", field: "providerId", operator: "ne", value: "credential" },
+        { connector: "OR", field: "issuer", value: CREDENTIAL_ISSUER },
+      ];
+  return { ...query, where: [...where, ...scope] };
+}
+
+function scopeCredentials(adapter: DBTransactionAdapter): DBTransactionAdapter {
+  return {
+    ...adapter,
+    async findOne<T>(query: Parameters<DBTransactionAdapter["findOne"]>[0]) {
+      if (query.model !== "user" || !query.join?.account) {
+        return adapter.findOne<T>(scopeCredentialQuery(query));
+      }
+      // Email sign-in normally uses Better Auth's two-query fallback join.
+      // Apply the issuer in its second query, before the account limit.
+      const { account, ...join } = query.join;
+      const user = await adapter.findOne<T & { id: string }>({ ...query, join });
+      if (!user?.id) return null;
+      const accounts = await adapter.findMany(scopeCredentialQuery({
+        model: "account",
+        where: [{ field: "userId", value: user.id }],
+        limit: typeof account === "object" ? account.limit : undefined,
+      }));
+      return { ...user, account: accounts };
+    },
+    findMany: (query) => adapter.findMany(scopeCredentialQuery(query)),
+    update: (query) => adapter.update(scopeCredentialQuery(query)),
+    updateMany: (query) => adapter.updateMany(scopeCredentialQuery(query)),
+  };
+}
 
 export function deriveAuthCookiePrefix(instanceId = resolvePaperclipInstanceId()): string {
   const scopedInstanceId = instanceId
@@ -257,19 +310,38 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins:
     publicUrl,
   });
 
+  const createAdapter = drizzleAdapter(db, {
+    provider: "pg",
+    schema: { user: authUsers, session: authSessions, account: authAccounts, verification: authVerifications },
+  });
   const authConfig = {
     baseURL: baseUrl,
     secret,
     trustedOrigins,
-    database: drizzleAdapter(db, {
-      provider: "pg",
-      schema: {
-        user: authUsers,
-        session: authSessions,
-        account: authAccounts,
-        verification: authVerifications,
+    database: (options: BetterAuthOptions): DBAdapter => {
+      const adapter = createAdapter(options);
+      return {
+        ...scopeCredentials(adapter),
+        transaction: (run) => adapter.transaction((tx) => run(scopeCredentials(tx))),
+      };
+    },
+    // Better Auth 1.7.3+ keys accounts by providerId/accountId. Migration 0230
+    // also requires our issuer namespace, including on upgraded installations.
+    // https://www.better-auth.com/docs/guides/1-7-upgrade-guide
+    account: {
+      additionalFields: {
+        issuer: { type: "string", required: true, input: false, returned: false },
       },
-    }),
+    },
+    databaseHooks: {
+      account: {
+        create: {
+          before: async ({ providerId }) => ({
+            data: { issuer: providerId === "credential" ? CREDENTIAL_ISSUER : `local:oauth:${providerId}` },
+          }),
+        },
+      },
+    },
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
@@ -303,7 +375,7 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins:
           ],
         }
       : {}),
-  };
+  } satisfies BetterAuthOptions;
 
   if (!baseUrl) {
     delete (authConfig as { baseURL?: string }).baseURL;

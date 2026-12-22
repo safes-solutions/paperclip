@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
-import { type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type {
@@ -14,6 +13,7 @@ import { ConnectClientDialog } from "./ConnectClientDialog";
 
 const copyTextMock = vi.hoisted(() => vi.fn());
 const pushToastMock = vi.hoisted(() => vi.fn());
+const tokenExpiresAt = "2026-12-01T00:00:00.000Z";
 
 vi.mock("@/api/tools", () => ({
   toolsApi: { createGatewayToken: vi.fn() },
@@ -78,7 +78,7 @@ function storedToken(): ToolMcpGatewayToken {
     clientLabel: "research-client",
     ownerNote: "",
     allowedActions: ["tools/list", "tools/call"],
-    expiresAt: "2026-12-01T00:00:00.000Z",
+    expiresAt: tokenExpiresAt,
     expiryOverrideReason: null,
     expiryOverrideByUserId: null,
     expiryOverrideByAgentId: null,
@@ -151,16 +151,18 @@ describe("ConnectClientDialog", () => {
   });
 
   afterEach(() => {
-    flushSync(() => root.unmount());
+    act(() => root.unmount());
     container.remove();
+    vi.restoreAllMocks();
   });
 
-  it("copies a complete client snippet with the selected token and explains the gateway boundary", async () => {
+  async function renderDialog(now: string) {
+    vi.spyOn(Date, "now").mockReturnValue(Date.parse(now));
     const persisted = storedToken();
     const created = { ...persisted, token: "pcgw_FULL_SECRET" } satisfies ToolMcpGatewayTokenCreated;
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-    flushSync(() => {
+    await act(async () => {
       root.render(
         <QueryClientProvider client={queryClient}>
           <ConnectClientDialog
@@ -173,18 +175,28 @@ describe("ConnectClientDialog", () => {
         </QueryClientProvider>,
       );
     });
-    await new Promise((resolve) => window.setTimeout(resolve, 0));
-
-    expect(container.textContent).toContain("does not give it access to Paperclip or skills");
     const copyButton = [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Copy");
     if (!copyButton) throw new Error("snippet copy button missing");
-    copyButton.click();
-    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    return copyButton;
+  }
+
+  it("copies a complete client snippet with the selected token and explains the gateway boundary", async () => {
+    const copyButton = await renderDialog("2026-09-01T00:00:00.000Z");
+    expect(container.textContent).toContain("does not give it access to Paperclip or skills");
+    await act(async () => copyButton.click());
 
     expect(copyTextMock).toHaveBeenCalledWith(expect.stringContaining('"Authorization": "Bearer pcgw_FULL_SECRET"'));
     expect(copyTextMock).toHaveBeenCalledWith(expect.stringContaining(
       `${window.location.origin}/api/tool-gateway/gateways/public-1/mcp`,
     ));
+    expect(container.textContent).not.toContain("pcgw_FULL_SECRET");
+  });
+
+  it("disables snippet copying as soon as the token expires", async () => {
+    const copyButton = await renderDialog(tokenExpiresAt);
+    expect(copyButton.disabled).toBe(true);
+    copyButton.click();
+    expect(copyTextMock).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain("pcgw_FULL_SECRET");
   });
 });

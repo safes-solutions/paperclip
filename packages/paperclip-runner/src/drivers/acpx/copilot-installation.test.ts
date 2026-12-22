@@ -37,6 +37,9 @@ const SEMANTIC_RECEIPT_SOURCES = [
   ["../../protocol/result-normalization.ts", "semanticNormalizationSourceSha256"],
   ["../../contracts/completion-result.ts", "semanticCompletionContractSourceSha256"],
   ["../../contracts/native-execution.ts", "nativeExecutionSourceSha256"],
+  ["../../native-session-runtime.ts", "nativeSessionRuntimeSourceSha256"],
+  ["../../backends/runtime-context.ts", "nativeInstructionsSourceSha256"],
+  ["../codex/app-server-transport.ts", "transportContractSourceSha256"],
   ["installation-integrity.ts", "guardedInstallationSourceSha256"],
   ["../../live/runner-provider-launch.ts", "providerLaunchSourceSha256"],
   ["../../live/runnerd-codex-transport.ts", "runtimeRequestBridgeSourceSha256"],
@@ -87,9 +90,27 @@ vi.mock("./installation-integrity.js", () => ({ verifyNativeAcpxInstallation: vi
 
 describe("Copilot build-owned installation", () => {
   it("admits the current profile with environment launch preparation", () => {
-    expect(QUALIFIED_ACPX_PROFILES.copilot.agentProfileVersion).toBe(58);
+    expect(QUALIFIED_ACPX_PROFILES.copilot.agentProfileVersion).toBe(59);
     expect(QUALIFIED_ACPX_PROFILES.copilot.qualificationStatus).toBeUndefined();
-    expect(QUALIFIED_ACPX_PROFILES.copilot.commandDigest).toBe("sha256:d490dacdab02051d24c84aae49ac6fb12b8226cf8a47b014ec53f3d3a8410a94");
+    expect(QUALIFIED_ACPX_PROFILES.copilot.commandDigest).toBe("sha256:083a6d9d7ee18e85c9eb904cf74abd3bc65aa3576271ef818815798a58118329");
+  });
+
+  it("binds the shared runtime changes in v59 and only decodes v58 for recovery", async () => {
+    const prior = JSON.parse(readFileSync(new URL("../../../test/fixtures/copilot-profile-v58-identity.json", import.meta.url), "utf8"));
+    const current = JSON.parse(readFileSync(new URL("../../../test/fixtures/copilot-profile-v59-identity.json", import.meta.url), "utf8"));
+    expect(prior.commandDigest).toBe("sha256:d490dacdab02051d24c84aae49ac6fb12b8226cf8a47b014ec53f3d3a8410a94");
+    expect(Object.keys(current.declaration).sort()).toEqual(Object.keys(prior.declaration).sort());
+    expect(Object.keys(current.declaration).filter(key => current.declaration[key] !== prior.declaration[key]).sort()).toEqual([
+      "agentProfileVersion", "nativeInstructionsSourceSha256", "nativeSessionRuntimeSourceSha256", "profileCompatibilitySourceSha256", "transportContractSourceSha256",
+    ]);
+    expect(isSupportedAcpxProfileVersion("copilot", 58)).toBe(true);
+    vi.mocked(verifyNativeAcpxInstallation).mockClear();
+    await expect(verifyCopilotInstallation({
+      ...QUALIFIED_ACPX_PROFILES.copilot,
+      agentProfileVersion: 58,
+      commandDigest: prior.commandDigest,
+    })).rejects.toThrow("exact pinned");
+    expect(verifyNativeAcpxInstallation).not.toHaveBeenCalled();
   });
 
   it("preserves v57 while binding the shared Pi setup and launch repairs in v58", () => {
