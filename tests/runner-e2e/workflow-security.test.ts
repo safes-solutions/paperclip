@@ -30,6 +30,11 @@ describe("public repository paid workflow security", () => {
     expect(manual).toContain('SOURCE_SHA: ${{ needs.authorize_manual.outputs.target_sha }}');
     expect([...manual.matchAll(/secrets\.([A-Z_]+)/gu)].map(match => match[1])).toEqual(["GITHUB_TOKEN"]);
     expect(manual).toContain('pnpm install --resolution-only --ignore-scripts --no-frozen-lockfile');
+    const prepare = manual.indexOf("bash docker/daytona-runner/prepare-standalone-lock.sh");
+    const frozen = manual.indexOf("pnpm install --frozen-lockfile --ignore-scripts");
+    expect(prepare).toBeGreaterThan(0);
+    expect(prepare).toBeLessThan(frozen);
+    expect(frozen).toBeLessThan(manual.indexOf("sha256sum pnpm-lock.yaml"));
     expect(manual).toContain('PAPERCLIP_RUNNER_LOCK_SHA256=$lock_sha');
     expect(manual).toContain('docker logout ghcr.io');
   });
@@ -855,6 +860,14 @@ describe("public repository paid workflow security", () => {
     expect(marker).toContain("path: private-report-status.json");
     expect(report).toContain('echo \'{"version":1,"privateReportRetained":true}\' > private-report-status.json');
     expect(marker).not.toMatch(/BUCKET|ROLE_ARN|private-report-reference/);
+  });
+
+  it("limits the history key to regional S3 and the private evidence prefix in every partition", async () => {
+    const trust = await readFile(path.join(repositoryRoot, ".github/infra/runner-e2e-private-history.yml"), "utf8");
+    const statement = trust.split("- Sid: UseHistoryKeyThroughS3")[1]!.split("- Sid:")[0]!;
+    expect(statement).toContain("Resource: !Ref HistoryKmsKeyArn");
+    expect(statement).toContain("kms:ViaService: !Sub 's3.${AWS::Region}.amazonaws.com'");
+    expect(statement).toContain("kms:EncryptionContext:aws:s3:arn: !Sub '${PrivateHistoryBucket.Arn}/runner-e2e-private/bounded-v1/*'");
   });
 
   it("isolates private archive trust from workflows that execute target-branch code", async () => {

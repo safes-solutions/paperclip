@@ -80,7 +80,15 @@ qualifying an assembled provider pack.
 The fleet image is currently amd64-only because the pinned Cursor and GitHub CLI
 checksums cover amd64.
 
+Start in a clean, disposable checkout at the repository root. The preparation
+step resolves the workspace lock without lifecycle scripts if the lockfile bot
+has not caught up. It checks the result against the Dockerfile pin before
+installing the image ID tools. Keep the generated lock local to this build.
+
 ```bash
+set -euo pipefail
+bash docker/daytona-runner/prepare-standalone-lock.sh
+pnpm install --frozen-lockfile --ignore-scripts
 content_id="$(pnpm --silent test:e2e:runner:image-id)"
 docker buildx build \
   --platform linux/amd64 \
@@ -153,6 +161,9 @@ Refresh the default from the clean tracked lockfile using the exact
 `pnpm install --resolution-only --ignore-scripts --no-frozen-lockfile` command,
 and verify a second resolution preserves the digest. A lockfile left by a
 filtered or incremental install can retain stale importer patch identities.
+The workspace overrides for `@base-ui/utils`, `es-set-tostringtag` and
+`mermaid` keep pnpm from choosing between multiple matching versions of
+their dependencies. Review the overrides when upgrading these packages.
 Refresh exact runtime versions and qualification digests together; do not
 download dependencies when a task starts.
 

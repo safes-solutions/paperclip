@@ -4,9 +4,16 @@ The Pi 1.0.0 npm archive includes its own shrinkwrap and bundled dependencies.
 An outer lock update can pass `npm ci` while the bundled files still contain the
 previous versions. Always use the runner materializer to build this runtime.
 
-Profile 29 uses Node 24.24.0, its bundled npm 11.21.3 and built-in Undici 7.30.4.
+By default, profile 29 uses the verified Node 24.24.0 archive, including
+its bundled npm 11.21.3 and built-in Undici 7.30.4.
 The official [Node release checksums](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)
 cover the archives. The runner also checks each executable's hash and size.
+
+With `--node=/absolute/path/to/node`, the CLI still checks the Node executable
+and Undici, but runs `npm` from `PATH` without checking its version. Omit
+`--node` for release builds. For a local override, put the matching npm first
+on `PATH` and check that `npm --version` prints `11.21.3`. npm 10 can remove
+platform-specific files bundled by Pi.
 
 The two installs use `npm ci --ignore-scripts`. The first unpacks Pi. The second
 installs the exact replacement graph into a separate private directory. Both use

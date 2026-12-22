@@ -149,7 +149,7 @@ Resources:
                 Resource: !Ref HistoryKmsKeyArn
                 Condition:
                   StringEquals:
-                    kms:ViaService: !Sub 's3.${AWS::Region}.${AWS::URLSuffix}'
+                    kms:ViaService: !Sub 's3.${AWS::Region}.amazonaws.com'
                   StringLike:
                     kms:EncryptionContext:aws:s3:arn: !Sub '${PrivateHistoryBucket.Arn}/runner-e2e-private/bounded-v1/*'
               - Sid: RetainAndReadPrivateArtifacts

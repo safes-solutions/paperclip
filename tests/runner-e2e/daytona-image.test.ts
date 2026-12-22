@@ -1,4 +1,6 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,6 +15,44 @@ import {
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 
 describe("runner E2E Daytona image contract", () => {
+  it.skipIf(process.platform === "win32")("accepts only the reviewed standalone lock and preserves local edits", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "paperclip-daytona-lock-"));
+    const directory = path.join(root, "docker/daytona-runner");
+    const script = "docker/daytona-runner/prepare-standalone-lock.sh";
+    const lock = path.join(root, "pnpm-lock.yaml");
+    const env = { HOME: root, PATH: `${root}:${process.env.PATH}`, GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env });
+    const prepare = (result: string) => spawnSync("bash", [script], {
+      cwd: root, encoding: "utf8", env: { ...env, RESULT: result },
+    });
+    try {
+      await mkdir(directory, { recursive: true });
+      await copyFile(path.join(repositoryRoot, script), path.join(root, script));
+      const digest = createHash("sha256").update("reviewed").digest("hex");
+      await writeFile(path.join(directory, "Dockerfile"), `ARG PAPERCLIP_RUNNER_LOCK_SHA256=${digest}\n`);
+      await writeFile(path.join(root, "pnpm"), [
+        "#!/bin/sh",
+        'test "$*" = "install --resolution-only --ignore-scripts --no-frozen-lockfile" || exit 2',
+        'printf %s "$RESULT" > pnpm-lock.yaml',
+      ].join("\n"), { mode: 0o755 });
+      await writeFile(lock, "tracked");
+      git("init", "--quiet");
+      git("add", "pnpm-lock.yaml");
+      git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture");
+
+      expect(prepare("drift").status).toBe(1);
+      await writeFile(lock, "local");
+      expect(prepare("reviewed").stderr).toContain("Refusing to overwrite");
+      expect(await readFile(lock, "utf8")).toBe("local");
+      await writeFile(lock, "tracked");
+      expect(prepare("reviewed").status).toBe(0);
+      expect(prepare("drift").status).toBe(0);
+      expect(await readFile(lock, "utf8")).toBe("reviewed");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("retains the active Copilot identity declaration in the Docker context", async () => {
     const [generator, dockerignore] = await Promise.all([
       readFile(path.join(repositoryRoot, "packages/paperclip-runner/scripts/copilot-profile-identity.mjs"), "utf8"),
@@ -242,6 +282,10 @@ describe("runner E2E Daytona image contract", () => {
       "ARG PAPERCLIP_RUNNER_CONTENT_ID",
     );
     expect(providerInstall).toBeGreaterThan(0);
+    const lockCheck = dockerfile.indexOf("sha256sum -c /tmp/provider-lock.sha256");
+    expect(lockCheck).toBeGreaterThan(runnerSourceCopy);
+    expect(lockCheck).toBeLessThan(providerInstall);
+    expect(dockerfile).toMatch(/^ARG PAPERCLIP_RUNNER_LOCK_SHA256=[0-9a-f]{64}$/mu);
     expect(runnerSourceCopy).toBeGreaterThan(0);
     expect(runnerSourceCopy).toBeLessThan(providerInstall);
     expect(providerInstall).toBeLessThan(providerRevisionArg);
@@ -281,6 +325,7 @@ describe("runner E2E Daytona image contract", () => {
       "packages/paperclip-runner/cursor-distributions.json",
       "packages/paperclip-runner/runner/crates",
       "packages/paperclip-runner/scripts/materialize-pi-distribution.mjs",
+      "packages/paperclip-runner/scripts/pi-security-overlay.mjs",
       "packages/paperclip-runner/scripts/pi-distribution",
       "packages/paperclip-runner/src",
     ]) {
@@ -312,6 +357,7 @@ describe("runner E2E Daytona image contract", () => {
       "packages/paperclip-runner/src",
       "packages/paperclip-runner/runner/crates",
       "packages/paperclip-runner/scripts/materialize-pi-distribution.mjs",
+      "packages/paperclip-runner/scripts/pi-security-overlay.mjs",
       "packages/paperclip-runner/scripts/pi-distribution",
     ] as const;
     const options = {
@@ -361,6 +407,7 @@ describe("runner E2E Daytona image contract", () => {
       await mkdir(path.join(root, "packages/paperclip-runner/scripts/pi-distribution"), { recursive: true });
       for (const relativePath of [
         "packages/paperclip-runner/scripts/materialize-pi-distribution.mjs",
+        "packages/paperclip-runner/scripts/pi-security-overlay.mjs",
         "packages/paperclip-runner/scripts/pi-distribution/package.json",
         "packages/paperclip-runner/scripts/pi-distribution/package-lock.json",
       ]) await writeFile(path.join(root, relativePath), "version one\n");
@@ -400,6 +447,7 @@ describe("runner E2E Daytona image contract", () => {
         "packages/paperclip-runner/package.json",
         "packages/paperclip-runner/src/runner.ts",
         "packages/paperclip-runner/scripts/materialize-pi-distribution.mjs",
+        "packages/paperclip-runner/scripts/pi-security-overlay.mjs",
         "packages/paperclip-runner/scripts/pi-distribution/package.json",
         "packages/paperclip-runner/scripts/pi-distribution/package-lock.json",
         "packages/paperclip-runner/runner/crates/runner-core/src/lib.rs",

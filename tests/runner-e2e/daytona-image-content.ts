@@ -74,6 +74,7 @@ export const DAYTONA_IMAGE_INPUT_PATHS = [
   "packages/paperclip-runner/scripts/generate-acpx-sidecar-contract.mjs",
   "packages/paperclip-runner/scripts/generate-protocol-schema-module.mjs",
   "packages/paperclip-runner/scripts/materialize-pi-distribution.mjs",
+  "packages/paperclip-runner/scripts/pi-security-overlay.mjs",
   "packages/paperclip-runner/scripts/pi-distribution",
   "packages/paperclip-runner/scripts/cursor-native-usage.mjs",
   "packages/paperclip-runner/scripts/cursor-native-usage-source.json",

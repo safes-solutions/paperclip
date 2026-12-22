@@ -33,11 +33,12 @@ COPY cli/package.json ./cli/package.json
 # The complete resolved lock (including transitive integrity hashes) is reviewed.
 # Reject registry-time drift BEFORE installing packages or running lifecycle code.
 # Refresh this digest together with source/provider dependency changes.
-ARG PAPERCLIP_RUNNER_LOCK_SHA256=ebc0d8f88cebfdcb9b1a961a98f78db33601cbbd40de963dac5b9296b3ba43eb
+ARG PAPERCLIP_RUNNER_LOCK_SHA256=314b4b5117438f55388fcbf66b94948b8e2b5ee525df364a6ab4baedc991ab03
 # Limit tarball workers on hosts exposing many CPUs to the build.
 RUN export PNPM_WORKERS="$(node -p 'require("node:os").availableParallelism()')" \
     && printf '%s  pnpm-lock.yaml\n' "${PAPERCLIP_RUNNER_LOCK_SHA256}" > /tmp/provider-lock.sha256 \
-    && sha256sum -c /tmp/provider-lock.sha256 \
+    && (sha256sum -c /tmp/provider-lock.sha256 || { \
+      echo "Provide the verified campaign lock or run bash docker/daytona-runner/prepare-standalone-lock.sh before a standalone build." >&2; exit 1; }) \
     && pnpm install --frozen-lockfile --filter '@paperclipai/paperclip-runner...'
 ARG PAPERCLIP_RUNNER_SOURCE_REVISION
 # Optional qualification assets; this never promotes candidate profiles.

@@ -127,7 +127,7 @@ Current implementation status:
 ## Prerequisites
 
 - Node.js 24.11+
-- pnpm 9+
+- pnpm 10.34.10 (pinned by `packageManager` in `package.json`)
 
 ## Dependency Lockfile Policy
 
