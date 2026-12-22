@@ -139,7 +139,19 @@ GitHub Actions owns `pnpm-lock.yaml`.
 
 ## Trusted PR Workflow
 
-The PR caller uses `paperclipai/paperclip/.github/workflows/pr-trusted.yml@master`.
+In `safes-solutions/paperclip` the PR caller pins the fork's `pr-trusted.yml` by
+full commit SHA. The upstream default branch may require a different pnpm
+release or scripts absent from this checkout. The fork uses read-only permissions,
+passes no secrets and retains the upstream routing check. That check selects
+GitHub-hosted runners for the fork. The required typecheck job also runs the
+Runner support suite and the unit tests for every standalone sandbox provider.
+
+To update the pin, put the reusable workflow in a commit first. Check the
+workflow diff, dependency versions and runner permissions. In the next commit
+update the full SHA in `pr.yml` and `tests/runner-e2e/workflow-security.test.ts`.
+Keep both commits reachable and have the workflow changes reviewed by code owners.
+
+For the upstream project, the PR caller uses `paperclipai/paperclip/.github/workflows/pr-trusted.yml@master`.
 The AWS runner group `paperclip-public-pr` must allow
 `paperclipai/paperclip/.github/workflows/pr-trusted.yml@refs/heads/master`.
 New workflow versions merged into master then receive runner access without a

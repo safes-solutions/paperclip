@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 // PR #13470 uses the code-owner-reviewed default branch for this first-party workflow.
 const ordinaryPrTrustedWorkflowRevision = "master";
+const forkPrTrustedWorkflowRevision = "f9a6da2e33d83444f734a5fec02f892cb9275f2a";
 const fullStackTestNeeds =
   /needs:\s*\[\s*authorize,\s*target_lock,\s*catalog,\s*daytona_image,\s*build_runner_artifacts,\s*build_remote_provider_pack,?\s*\]/u;
 const buildRunnerNeeds =
@@ -51,6 +52,30 @@ describe("public repository paid workflow security", () => {
     expect(trustedWorkflowCalls[0]?.[2]).toBe(
       ordinaryPrTrustedWorkflowRevision,
     );
+  });
+
+  it("pins the fork's read-only workflow and keeps the upstream runner gate", async () => {
+    const caller = await readFile(path.join(repositoryRoot, ".github/workflows/pr.yml"), "utf8");
+    const [fork, upstream] = caller.split("\n  upstream:\n");
+    const trigger = "(github.event.action != 'labeled' || github.event.label.name == 'profile-ci')";
+    expect(fork).toContain("github.repository == 'safes-solutions/paperclip' &&");
+    expect(upstream).toContain("github.repository != 'safes-solutions/paperclip' &&");
+    expect(fork).toContain(trigger);
+    expect(upstream).toContain(trigger);
+    expect(forkPrTrustedWorkflowRevision).toMatch(/^[a-f0-9]{40}$/u);
+    expect(caller.match(/^ +uses: .+$/gmu)).toEqual([
+      `    uses: safes-solutions/paperclip/.github/workflows/pr-trusted.yml@${forkPrTrustedWorkflowRevision}`,
+      `    uses: paperclipai/paperclip/.github/workflows/pr-trusted.yml@${ordinaryPrTrustedWorkflowRevision}`,
+    ]);
+    expect(caller).not.toMatch(/\bsecrets:|\bwrite\b|pull_request_target/u);
+    const trusted = await readFile(path.join(repositoryRoot, ".github/workflows/pr-trusted.yml"), "utf8");
+    expect(trusted).toContain("uses: paperclipai/paperclip/.github/workflows/ci-routing.yml@master");
+    expect(trusted).toContain("run: pnpm test:e2e:runner:unit");
+    expect(trusted).toContain("run: bash scripts/test-sandbox-providers.sh");
+    const manifest = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
+    const versions = [...trusted.matchAll(/uses: pnpm\/action-setup@[^\n]+[\s\S]*?\n +version: (\S+)/gu)];
+    expect(versions).toHaveLength(8);
+    for (const [, version] of versions) expect(`pnpm@${version}`).toBe(manifest.packageManager.split("+")[0]);
   });
 
   it("keeps pnpm bootstrap registry telemetry out of trusted workflow setup", async () => {
