@@ -6,7 +6,7 @@ BASE_CASES = [("Hello World", "hello-world"), ("  Queue--Ready!!  ", "queue-read
               ("a__b  c", "a-b-c"), ("123", "123"), ("", "")]
 
 # Published multi-platform python:3.13-slim digest. Never pull implicitly during a model run.
-SANDBOX_IMAGE = 'python@sha256:9d2e5553305c7c7b0097999bb17187c69b921ccd6bc9d40e4bb5ebe652c00285'
+SANDBOX_IMAGE = 'python@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534'
 
 def preflight():
     for args in [['docker', 'version', '--format', '{{.Server.Version}}'],

@@ -30,7 +30,7 @@ COMPANY_SELECTOR="${COMPANY_SELECTOR:-}"
 
 RUN_SUFFIX="${HERMES_SMOKE_RUN_SUFFIX:-$(date +%Y%m%d-%H%M%S)-$$}"
 HERMES_IMAGE="${HERMES_IMAGE:-paperclip-hermes-gateway-smoke:local}"
-HERMES_VERSION="${HERMES_VERSION:-0.17.0}"
+HERMES_VERSION="${HERMES_VERSION:-1.0.8}"
 HERMES_BUILD="${HERMES_BUILD:-1}"
 HERMES_DOCKER_CONTEXT="${HERMES_DOCKER_CONTEXT:-docker/hermes-gateway-smoke}"
 HERMES_CONTAINER_NAME="${HERMES_CONTAINER_NAME:-paperclip-hermes-gateway-smoke-${RUN_SUFFIX}}"
@@ -82,7 +82,6 @@ Required:
 
 Common flags:
   COMPANY_ID=<uuid> or COMPANY_SELECTOR=<prefix|name|uuid>
-  HERMES_VERSION=0.17.0
   HERMES_IMAGE=paperclip-hermes-gateway-smoke:local
   HERMES_GATEWAY_PORT=8642
   HERMES_GATEWAY_API_BASE_URL=http://127.0.0.1:8642
@@ -98,6 +97,9 @@ Common flags:
   HERMES_SMOKE_MODEL_BASE_URL=https://openrouter.ai/api/v1
 
 Mode notes:
+  The bundled Docker context requires HERMES_VERSION=1.0.8. Use a different
+  version only with a custom HERMES_DOCKER_CONTEXT that supports it.
+
   HERMES_GATEWAY_API_BASE_URL is the URL stored on the Paperclip adapter and
   must be reachable by the Paperclip server. HERMES_GATEWAY_PROBE_URL is the URL
   this operator shell uses for direct gateway checks. They can differ for Docker

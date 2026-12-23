@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openEvalCostLedger, readEvalCostLedger } from "./cost-ledger.js";
 import { EVAL_OVERHEAD_COMPONENTS, type EvalOperatingOverhead } from "./operating-overhead.js";
 import { importOperatingReceipt, operatingReceiptObservation, type EvalOperatingReceipt } from "./operating-receipts.js";
@@ -22,6 +22,13 @@ const receipt = (fields: Partial<EvalOperatingReceipt> = {}): EvalOperatingRecei
   windowStartedAt: "2026-10-01T00:00:00Z", windowEndedAt: "2026-10-02T00:00:00Z", coverage: "partial",
   source: "infrastructure", provider: "fixture", classification: "estimated", costUsd: "0.2", pricingVersion: "fixture-pricing", ...fields });
 const now = Date.parse("2026-10-03T00:00:00Z");
+
+// Admission checks use the wall clock. Keep it inside the fixture's reviewed allowance.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+});
+afterEach(() => { vi.useRealTimers(); });
 
 it("binds operating observations to the campaign, allowance, evidence and closed observation window", () => {
   expect(operatingReceiptObservation(receipt(), "fixture", overhead, evidence, now)).toMatchObject({ requestId: "overhead:artifact_storage", final: false });
@@ -53,6 +60,18 @@ async function fixture(maxUsd = "20") {
   await ledger.close();
   return { directory, ledgerPath };
 }
+
+it("rejects a new attempt once the reviewed overhead allowance expires", async () => {
+  const { directory, ledgerPath } = await fixture();
+  try {
+    const { state } = await readEvalCostLedger(ledgerPath);
+    const writer = await openEvalCostLedger(ledgerPath, state.limits);
+    try {
+      vi.setSystemTime(Date.parse(overhead.expiresAt));
+      await expect(writer.admitAttempt("fixture-cell", "late")).rejects.toThrow("allowance needs review");
+    } finally { await writer.close(); }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
 
 it("retains private source evidence, imports idempotently and keeps partial holds until invoice reconciliation", async () => {
   const { directory, ledgerPath } = await fixture();

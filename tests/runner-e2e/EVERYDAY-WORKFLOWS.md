@@ -86,7 +86,7 @@ the harness host. The workflow verifies the exact repository digest after the
 pull. This is required for local and Daytona stories.
 
 ```sh
-docker pull python@sha256:9d2e5553305c7c7b0097999bb17187c69b921ccd6bc9d40e4bb5ebe652c00285
+docker pull python@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 python3 tests/runner-e2e/everyday-artifact.py --preflight
 ```
 

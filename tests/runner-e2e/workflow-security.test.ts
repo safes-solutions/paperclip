@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 // PR #13470 uses the code-owner-reviewed default branch for this first-party workflow.
 const ordinaryPrTrustedWorkflowRevision = "master";
+const forkPrTrustedWorkflowRevision = "f9a6da2e33d83444f734a5fec02f892cb9275f2a";
 const fullStackTestNeeds =
   /needs:\s*\[\s*authorize,\s*target_lock,\s*catalog,\s*daytona_image,\s*build_runner_artifacts,\s*build_remote_provider_pack,?\s*\]/u;
 const buildRunnerNeeds =
@@ -12,7 +13,7 @@ const buildRunnerNeeds =
 const buildRemoteProviderPackNeeds =
   /needs:\s*\[\s*authorize,\s*target_lock,\s*catalog,\s*daytona_image,\s*build_runner_artifacts,?\s*\]/u;
 const everydayOracleImage =
-  "python@sha256:9d2e5553305c7c7b0097999bb17187c69b921ccd6bc9d40e4bb5ebe652c00285";
+  "python@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534";
 
 describe("public repository paid workflow security", () => {
   it("keeps the manual hosted Linux image build credential-free and pins the authorized target", async () => {
@@ -29,6 +30,11 @@ describe("public repository paid workflow security", () => {
     expect(manual).toContain('SOURCE_SHA: ${{ needs.authorize_manual.outputs.target_sha }}');
     expect([...manual.matchAll(/secrets\.([A-Z_]+)/gu)].map(match => match[1])).toEqual(["GITHUB_TOKEN"]);
     expect(manual).toContain('pnpm install --resolution-only --ignore-scripts --no-frozen-lockfile');
+    const prepare = manual.indexOf("bash docker/daytona-runner/prepare-standalone-lock.sh");
+    const frozen = manual.indexOf("pnpm install --frozen-lockfile --ignore-scripts");
+    expect(prepare).toBeGreaterThan(0);
+    expect(prepare).toBeLessThan(frozen);
+    expect(frozen).toBeLessThan(manual.indexOf("sha256sum pnpm-lock.yaml"));
     expect(manual).toContain('PAPERCLIP_RUNNER_LOCK_SHA256=$lock_sha');
     expect(manual).toContain('docker logout ghcr.io');
   });
@@ -51,6 +57,30 @@ describe("public repository paid workflow security", () => {
     expect(trustedWorkflowCalls[0]?.[2]).toBe(
       ordinaryPrTrustedWorkflowRevision,
     );
+  });
+
+  it("pins the fork's read-only workflow and keeps the upstream runner gate", async () => {
+    const caller = await readFile(path.join(repositoryRoot, ".github/workflows/pr.yml"), "utf8");
+    const [fork, upstream] = caller.split("\n  upstream:\n");
+    const trigger = "(github.event.action != 'labeled' || github.event.label.name == 'profile-ci')";
+    expect(fork).toContain("github.repository == 'safes-solutions/paperclip' &&");
+    expect(upstream).toContain("github.repository != 'safes-solutions/paperclip' &&");
+    expect(fork).toContain(trigger);
+    expect(upstream).toContain(trigger);
+    expect(forkPrTrustedWorkflowRevision).toMatch(/^[a-f0-9]{40}$/u);
+    expect(caller.match(/^ +uses: .+$/gmu)).toEqual([
+      `    uses: safes-solutions/paperclip/.github/workflows/pr-trusted.yml@${forkPrTrustedWorkflowRevision}`,
+      `    uses: paperclipai/paperclip/.github/workflows/pr-trusted.yml@${ordinaryPrTrustedWorkflowRevision}`,
+    ]);
+    expect(caller).not.toMatch(/\bsecrets:|\bwrite\b|pull_request_target/u);
+    const trusted = await readFile(path.join(repositoryRoot, ".github/workflows/pr-trusted.yml"), "utf8");
+    expect(trusted).toContain("uses: paperclipai/paperclip/.github/workflows/ci-routing.yml@master");
+    expect(trusted).toContain("run: pnpm test:e2e:runner:unit");
+    expect(trusted).toContain("run: bash scripts/test-sandbox-providers.sh");
+    const manifest = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
+    const versions = [...trusted.matchAll(/uses: pnpm\/action-setup@[^\n]+[\s\S]*?\n +version: (\S+)/gu)];
+    expect(versions).toHaveLength(8);
+    for (const [, version] of versions) expect(`pnpm@${version}`).toBe(manifest.packageManager.split("+")[0]);
   });
 
   it("keeps pnpm bootstrap registry telemetry out of trusted workflow setup", async () => {
@@ -830,6 +860,14 @@ describe("public repository paid workflow security", () => {
     expect(marker).toContain("path: private-report-status.json");
     expect(report).toContain('echo \'{"version":1,"privateReportRetained":true}\' > private-report-status.json');
     expect(marker).not.toMatch(/BUCKET|ROLE_ARN|private-report-reference/);
+  });
+
+  it("limits the history key to regional S3 and the private evidence prefix in every partition", async () => {
+    const trust = await readFile(path.join(repositoryRoot, ".github/infra/runner-e2e-private-history.yml"), "utf8");
+    const statement = trust.split("- Sid: UseHistoryKeyThroughS3")[1]!.split("- Sid:")[0]!;
+    expect(statement).toContain("Resource: !Ref HistoryKmsKeyArn");
+    expect(statement).toContain("kms:ViaService: !Sub 's3.${AWS::Region}.amazonaws.com'");
+    expect(statement).toContain("kms:EncryptionContext:aws:s3:arn: !Sub '${PrivateHistoryBucket.Arn}/runner-e2e-private/bounded-v1/*'");
   });
 
   it("isolates private archive trust from workflows that execute target-branch code", async () => {

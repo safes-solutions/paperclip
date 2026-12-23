@@ -255,8 +255,8 @@ the native daemon, provider dependencies, and the attempt viewer are built
 once and reused by every cell. Because the complete suite requires two matrix
 shards, this workflow accepts a shared concurrency ceiling from 2 through 100.
 
-The reused provider runtime is created with `pnpm deploy --prod` from the
-frozen workspace lock. That preserves the repository's qualified dependency
+The reused provider runtime is created with `pnpm deploy --prod --legacy` from
+the frozen workspace lock. That preserves the repository's qualified dependency
 versions and patched ACP server bytes. Do not replace this step with a fresh
 `npm install` of the packed Runner tarball: npm cannot apply the workspace's
 `patchedDependencies`, so the resulting ACPX executables no longer match their

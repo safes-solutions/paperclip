@@ -50,12 +50,13 @@
     "postpack": "if [ -f package.dev.json ]; then mv package.dev.json package.json; fi"
   },
   "dependencies": {
-    "@daytonaio/sdk": "0.203.0"
+    "@daytonaio/sdk": "0.242.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.7.3",
-    "vitest": "^4.1.8"
+    "vitest": "^4.1.12",
+    "vite": "~8.2.6"
   },
   "engines": {
     "node": ">=24.11.0"
@@ -63,8 +64,10 @@
   "pnpm": {
     "overrides": {
       "shell-quote@<1.11.0": "1.11.0",
-      "follow-redirects@<1.16.1": "1.16.1",
-      "@grpc/grpc-js@>=1.14.0 <1.14.5": "1.14.5"
+      "follow-redirects@<1.16.2": "1.16.2",
+      "@grpc/grpc-js@>=1.14.0 <1.14.5": "1.14.5",
+      "tar@>=7 <8.1.9": "^8.1.9",
+      "ws@>=8 <8.23.4": "^8.23.4"
     }
   }
 }

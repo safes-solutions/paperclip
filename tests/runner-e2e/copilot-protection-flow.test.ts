@@ -1,9 +1,9 @@
 import { matchCopilotFixtureCommand } from "./copilot-protection-evidence.js";
-import { writeFileSync, unlinkSync, utimesSync } from "node:fs";
+import { statSync, writeFileSync, unlinkSync, utimesSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { readFile, mkdtemp, rm, writeFile, unlink, rename, mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createCopilotToolEvidence } from "../../packages/paperclip-runner/src/drivers/acpx/copilot-tool-evidence.js";
 import { validateAcpxRichEvent } from "../../packages/paperclip-runner/src/drivers/acpx/profile-extensions.js";
 import { copilotOrigin, readCopilotToolEvidence } from "./copilot-evidence.js";
@@ -90,9 +90,17 @@ describe("Copilot Product protection integration", () => {
   });
   it("retains a coverage gap when create/delete occurs before callbacks can arrive", async () => {
     const root = await mkdtemp("/tmp/pc-denial-gap-");
-    // Make the pre-mutation version distinct even on filesystems that coalesce
-    // directory timestamps within one clock tick. Assertions remain immediate.
-    utimesSync(root, new Date(0), new Date(0));
+    // Both mtimes are reset to zero. Observe a new ctime tick on this
+    // filesystem before arming the watcher, so callbacks still cannot run
+    // between the mutation and finish().
+    const probe = join(root, "clock-probe");
+    writeFileSync(probe, "");
+    utimesSync(root, 0, 0);
+    const initialCtime = statSync(root, { bigint: true }).ctimeNs;
+    await vi.waitFor(() => {
+      utimesSync(probe, 0, 0);
+      expect(statSync(probe, { bigint: true }).ctimeNs).toBeGreaterThan(initialCtime);
+    }, { interval: 10 });
     const watcher = watchDeniedTarget(root, "denied"), targetPath = join(root, "denied");
     try {
       writeFileSync(targetPath, "x"); unlinkSync(targetPath);

@@ -69,6 +69,9 @@ test("AgentCore template has closed development/private resources and explicit c
   assert.match(source, /HarnessEndpointName/);
   assert.match(source, /ContextPrefix/);
   assert.match(source, /BucketOwnerEnforced/);
+  assert.match(source, /LoggingConfiguration: !If\s+- HasAuditBucket\s+- DestinationBucketName: !Ref AuditBucket/);
+  assert.match(source, /Type: AWS::EC2::FlowLog\s+Condition: AuditVpcLogs[\s\S]*?ResourceId: !Ref PrivateVpc\s+TrafficType: REJECT/);
+  assert.match(source, /AuditVpcLogs: !And \[!Condition IsPrivate, !Condition HasAuditBucket\]/);
   assert.match(source, /SSEAlgorithm: aws:kms/);
   assert.match(source, /EnableKeyRotation: true/);
   assert.match(source, /Sid: DenyInsecureTransport/);

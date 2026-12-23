@@ -56,6 +56,19 @@ marker for the existing schedule monitor, with no report contents, storage addre
 or object identity. Public-repository GitHub artifacts are readable by signed-in
 repository readers; authentication alone does not make those reports private.
 
+Before updating private history, supply `HistoryKmsKeyArn` and `AccessLogsBucket`.
+Use a regional customer-managed KMS key whose policy permits the history role to
+generate data keys and decrypt only the bounded object prefix through S3. Keep
+S3 Bucket Keys off so the encryption context identifies the object. Preserve
+access to earlier versions through their existing expiry period. Default
+encryption applies only to new writes. Test a conditional upload and read with
+synthetic data before switching the publisher.
+
+Use a separate, private SSE-S3 access-log bucket in the same account and region.
+Grant the S3 logging service write access only for this source bucket, account
+and `paperclip/private-history/<stack-name>/` prefix. Restrict access to logs
+and configure a bounded retention period before activation. Verify delivery.
+
 Deploy `.github/infra/runner-e2e-private-history.yml` with the existing GitHub OIDC
 provider and set `RUNNER_E2E_PRIVATE_HISTORY_S3_BUCKET`,
 `RUNNER_E2E_PRIVATE_HISTORY_AWS_ROLE_ARN` and

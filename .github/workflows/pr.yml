@@ -13,7 +13,16 @@ permissions:
 
 jobs:
   ci:
-    if: github.event.action != 'labeled' || github.event.label.name == 'profile-ci'
+    if: >-
+      github.repository == 'safes-solutions/paperclip' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'profile-ci')
+    # Pin a workflow compatible with the fork's pnpm version and test layout.
+    uses: safes-solutions/paperclip/.github/workflows/pr-trusted.yml@f9a6da2e33d83444f734a5fec02f892cb9275f2a
+
+  upstream:
+    if: >-
+      github.repository != 'safes-solutions/paperclip' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'profile-ci')
     # Master requires CODEOWNERS review for .github/**, including this workflow.
     # The AWS runner group permits pr-trusted.yml@refs/heads/master.
     uses: paperclipai/paperclip/.github/workflows/pr-trusted.yml@master

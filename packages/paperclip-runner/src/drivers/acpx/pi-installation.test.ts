@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PI_DISTRIBUTION_CLOSURE_SHA256 } from "./pi-closure-pins.js";
-import { PI_NODE_VERSION } from "./pi-node-pins.js";
+import { PI_DISTRIBUTION_LOCK_SHA256, PI_NODE_BUNDLED_UNDICI, PI_NODE_VERSION, PI_RUNTIME_UNDICI } from "./pi-node-pins.js";
 import { assertPiInstallationProfile, verifyPiInstallation } from "./pi-installation.js";
 import { QUALIFIED_ACPX_PROFILES, type AcpxReleaseProfile } from "./qualified-profiles.js";
 
@@ -155,11 +155,21 @@ describe("Pi installation factory", () => {
     expect(current.commandDigest).not.toBe(prior.commandDigest);
   });
 
+  it("rolls the runtime and security inputs forward while preserving the previous provider contract", async () => {
+    const read = async (version: number) => JSON.parse(await readFile(new URL(`../../../test-fixtures/pi-acp/profile-v${version}-identity.json`, import.meta.url), "utf8"));
+    const prior = await read(28), current = await read(29);
+    const fields = new Set([...Object.keys(prior.declaration), ...Object.keys(current.declaration)]);
+    expect([...fields].filter(key => JSON.stringify(current.declaration[key]) !== JSON.stringify(prior.declaration[key])).sort())
+      .toEqual(["agentProfileVersion", "closure", "dependencyOverlaySourceSha256", "distributionLockSha256", "nodePinsSourceSha256", "nodeVersion"]);
+    expect(current.commandDigest).not.toBe(prior.commandDigest);
+    expect(() => assertPiInstallationProfile({ ...candidate(), commandDigest: prior.commandDigest })).toThrow("trusted declaration");
+  });
+
   it("binds the profile declaration to the reviewed patch and platform closure pins", async () => {
     const hash = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
     const canonical = (value: any): string => Array.isArray(value) ? `[${value.map(canonical).join(",")}]`
       : value && typeof value === "object" ? `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}` : JSON.stringify(value);
-    const identity = JSON.parse(await readFile(new URL("../../../test-fixtures/pi-acp/profile-v28-identity.json", import.meta.url), "utf8"));
+    const identity = JSON.parse(await readFile(new URL("../../../test-fixtures/pi-acp/profile-v29-identity.json", import.meta.url), "utf8"));
     const declaration = identity.declaration;
     expect(declaration.sharedRuntimeContract).toBe("paperclip.acpx-runtime-contract.v1");
     expect(identity.commandDigest).toBe(`sha256:${hash(canonical(declaration))}`);
@@ -170,6 +180,10 @@ describe("Pi installation factory", () => {
     expect(declaration.closure).toEqual(PI_DISTRIBUTION_CLOSURE_SHA256);
     expect(hash(await readFile(new URL("../../../../../patches/brace-expansion@5.0.9.patch", import.meta.url)))).toBe(declaration.dependencySecurityPatchSha256);
     expect(declaration.nodeVersion).toBe(PI_NODE_VERSION);
+    expect(declaration.distributionLockSha256).toBe(PI_DISTRIBUTION_LOCK_SHA256);
+    expect(hash(await readFile(new URL("../../../scripts/pi-distribution/package-lock.json", import.meta.url)))).toBe(declaration.distributionLockSha256);
+    expect(hash(await readFile(new URL("../../../scripts/pi-security-overlay.mjs", import.meta.url)))).toBe(declaration.dependencyOverlaySourceSha256);
+    expect(hash(await readFile(new URL("./pi-node-pins.ts", import.meta.url)))).toBe(declaration.nodePinsSourceSha256);
     for (const [path, field] of [["../openrouter-attribution.ts", "openRouterAttributionSourceSha256"], ["pi-provider-config.ts", "providerConfigurationSourceSha256"], ["environment.ts", "credentialEnvironmentSourceSha256"], ["runtime-sandbox.ts", "runtimeSandboxSourceSha256"], ["recovery-identity.ts", "recoveryIdentitySourceSha256"]]) {
       expect(hash(await readFile(new URL(`./${path}`, import.meta.url)))).toBe(declaration[field!]);
     }
@@ -190,33 +204,32 @@ describe("Pi installation factory", () => {
 
   it("rejects legacy profiles and tampered executable identities", () => {
     expect(() => assertPiInstallationProfile(candidate())).not.toThrow();
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 1 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 2 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 3 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 4 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 5 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 6 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 7 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 8 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 9 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 10 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 11 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 12 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 13 })).toThrow("version 28");
-    expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: 14 })).toThrow("version 28");
-    for (const priorVersion of [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]) expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: priorVersion })).toThrow("version 28");
+    for (const priorVersion of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28] as const) {
+      expect(() => assertPiInstallationProfile({ ...candidate(), agentProfileVersion: priorVersion })).toThrow("version 29");
+    }
     for (const changed of [{ agentServerVersion: "latest" }, { commandDigest: `sha256:${"0".repeat(64)}` }, { agentRuntimePackage: "ambient-pi" }]) {
       expect(() => assertPiInstallationProfile({ ...candidate(), ...changed })).toThrow("trusted declaration");
     }
   });
   it("never takes closure authority from installed metadata", () => withPiTestPlatform("x64", async () => {
     const { assets } = await fixture();
-    await writeFile(join(assets, "pi-distribution.json"), JSON.stringify({
-      schema: "paperclip.pi-distribution.v1", runtimeRoot: "runtime", nativeClosureSha256: "0".repeat(64),
-      target: { platform: process.platform, architecture: process.arch, nodeVersion: "24.21.0" },
-      pins: { nodeVersion: "24.21.0", wrapper: "0.0.33", runtime: "1.0.0", sdk: "0.26.0", zod: "3.25.76" },
-    }));
+    const file = join(assets, "pi-distribution.json");
+    const metadata = {
+      schema: "paperclip.pi-distribution.v1", runtimeRoot: "runtime", nativeClosureSha256: PI_DISTRIBUTION_CLOSURE_SHA256["linux-x64"],
+      target: { platform: process.platform, architecture: process.arch, nodeVersion: PI_NODE_VERSION },
+      lockSha256: PI_DISTRIBUTION_LOCK_SHA256,
+      pins: { nodeVersion: PI_NODE_VERSION, undici: PI_RUNTIME_UNDICI, nodeBundledUndici: PI_NODE_BUNDLED_UNDICI, wrapper: "0.0.33", runtime: "1.0.0", sdk: "0.26.0", zod: "3.25.76" },
+    };
+    await writeFile(file, JSON.stringify({ ...metadata, nativeClosureSha256: "0".repeat(64) }));
     await expect(verifyPiInstallation(candidate())).rejects.toThrow("trusted target pin");
+    for (const change of [
+      { lockSha256: "0".repeat(64) },
+      { pins: { ...metadata.pins, undici: "8.10.2" } },
+      { pins: { ...metadata.pins, nodeBundledUndici: "7.29.1" } },
+    ]) {
+      await writeFile(file, JSON.stringify({ ...metadata, ...change }));
+      await expect(verifyPiInstallation(candidate())).rejects.toThrow("trusted security pins");
+    }
   }));
   it("rejects an unsupported linux-arm64 target", () => withPiTestPlatform("arm64", async () => {
     expect(Object.hasOwn(PI_DISTRIBUTION_CLOSURE_SHA256, "linux-arm64")).toBe(false);

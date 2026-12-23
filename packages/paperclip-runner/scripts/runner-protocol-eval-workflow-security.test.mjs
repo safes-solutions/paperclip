@@ -137,7 +137,7 @@ test("resolves both repositories immutably and bounds total matrix concurrency",
   assert.match(workflow, /matrix_1/u);
   assert.match(
     workflow,
-    /pnpm --filter @paperclipai\/paperclip-runner deploy --prod/u,
+    /pnpm --filter @paperclipai\/paperclip-runner deploy --prod --legacy/u,
   );
   assert.match(
     workflow,

@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 const runnerRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = JSON.parse(await readFile(join(runnerRoot, "package.json"), "utf8"));
+const { packageManager } = JSON.parse(await readFile(resolve(runnerRoot, "../../package.json"), "utf8"));
 const pnpmScript = process.env.npm_execpath;
 const pnpm = pnpmScript?.replaceAll("\\", "/").endsWith("/pnpm.cjs")
   ? [process.execPath, pnpmScript] : [process.platform === "win32" ? "pnpm.cmd" : "pnpm"];
@@ -32,7 +33,8 @@ for (const declared of [true, false]) {
         npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false" };
       const run = (command, args, cwd) => execFileSync(command, args,
         { cwd, env, encoding: "utf8", timeout: 60_000, maxBuffer: 1024 * 1024 });
-      assert.equal(run(pnpm[0], [...pnpm.slice(1), "--version"], source).trim(), "9.15.4");
+      const version = run(pnpm[0], [...pnpm.slice(1), "--version"], source).trim();
+      assert.equal(`pnpm@${version}`, packageManager.split("+")[0]);
       assert.deepEqual(manifest.publishConfig.executableFiles,
         ["./dist/bin/paperclip-runnerd", "./dist/bin/paperclip-runnerd.exe"]);
       await writeFile(join(source, "package.json"), JSON.stringify({

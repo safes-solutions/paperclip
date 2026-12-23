@@ -909,9 +909,14 @@ pnpm test:e2e:runner:models:update
 ## Daytona image
 
 Use the immutable digest printed by the `Publish verified Daytona image` job,
-or publish the current source locally:
+or publish from a clean checkout after [preparing the reviewed standalone
+lock](../../docker/daytona-runner/README.md#build-and-verify). Keep the generated
+lock in the build checkout only.
 
 ```bash
+set -euo pipefail
+bash docker/daytona-runner/prepare-standalone-lock.sh
+pnpm install --frozen-lockfile --ignore-scripts
 content_id="$(pnpm --silent test:e2e:runner:image-id)"
 source_revision="$(git rev-parse HEAD)"
 image="ghcr.io/paperclipai/paperclip-daytona-runner:e2e-content-${content_id}"

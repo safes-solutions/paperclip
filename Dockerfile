@@ -92,18 +92,20 @@ RUN set -eux; \
 # Install the package-owned compiler before any application source enters the
 # stage. rustup-init above installs rustup itself, not the selected compiler.
 COPY packages/paperclip-runner/rust-toolchain.toml /tmp/runner-toolchain/rust-toolchain.toml
-RUN cd /tmp/runner-toolchain && rustup show
+WORKDIR /tmp/runner-toolchain
+RUN rustup show
 
 # Pin the recipe generator and its dependency lockfile. It is a build-only tool
 # and uses the same package-owned compiler as both native build stages.
 FROM rust-toolchain AS rust-chef
-RUN cd /tmp/runner-toolchain && cargo install cargo-chef --version 0.1.73 --locked
+RUN cargo install cargo-chef --version 0.1.73 --locked
 
 FROM rust-chef AS runner-plan
 WORKDIR /app/packages/paperclip-runner
 COPY packages/paperclip-runner/rust-toolchain.toml ./
 COPY packages/paperclip-runner/runner ./runner
-RUN cd runner && cargo chef prepare --recipe-path /tmp/runner-recipe.json
+WORKDIR /app/packages/paperclip-runner/runner
+RUN cargo chef prepare --recipe-path /tmp/runner-recipe.json
 
 FROM rust-chef AS runner-deps
 WORKDIR /app/packages/paperclip-runner/runner

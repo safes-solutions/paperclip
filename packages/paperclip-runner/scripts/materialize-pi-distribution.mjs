@@ -6,7 +6,8 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { PI_DISTRIBUTION_CLOSURE_SHA256 } from "../src/drivers/acpx/pi-closure-pins.ts";
-import { PI_NODE_DISTRIBUTIONS, PI_NODE_VERSION } from "../src/drivers/acpx/pi-node-pins.ts";
+import { PI_NODE_BUNDLED_NPM, PI_NODE_BUNDLED_UNDICI, PI_NODE_DISTRIBUTIONS, PI_NODE_VERSION, PI_RUNTIME_UNDICI } from "../src/drivers/acpx/pi-node-pins.ts";
+import { applyPiSecurityOverlay, assertPiBuildInputs, matchesPiCorrection } from "./pi-security-overlay.mjs";
 import { buildNodeStartupTimeout } from "./build-node-startup-timeout.mjs";
 import acpxProfiles from "../acpx-profiles.json" with { type: "json" };
 import { inventoryPiRuntimeFiles, verifyPiRuntimeManifest } from "../src/drivers/acpx/pi-verified-runtime.ts";
@@ -20,13 +21,13 @@ const securityPatchPath = join(workspaceRoot, "patches/brace-expansion@5.0.9.pat
 export const PI_BRACE_SECURITY_PATCH_SHA256 = "5273a195b952f233336122842faaf650193c04f36b9359d20d4d63079b0ce814";
 const supportedTargets = new Set(["darwin-arm64", "darwin-x64", "linux-x64"]);
 export const PI_DISTRIBUTION_PINS = Object.freeze({
-  wrapper: "0.0.33", runtime: "1.0.0", sdk: "0.26.0", zod: "3.25.76", nodeVersion: PI_NODE_VERSION, undici: "8.10.2", nodeBundledUndici: "7.29.1",
+  wrapper: "0.0.33", runtime: "1.0.0", sdk: "0.26.0", zod: "3.25.76", nodeVersion: PI_NODE_VERSION, undici: PI_RUNTIME_UNDICI, nodeBundledUndici: PI_NODE_BUNDLED_UNDICI,
   wrapperSha256: "9d129b3d38772e93e97080aa6c4e574ac5df4e47ce5bc331a484a9fbf8188b36",
   helperSha256: "41e0490b617da0d60e0c8ec58ef311236f945129d99f816cff6897f78da7f91d",
 });
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-/** Install the published Pi graph; then apply the one pinned security correction. */
+/** Install the published Pi graph and its separately pinned security corrections. */
 export function piDistributionInstallCommand() {
   return ["ci", "--ignore-scripts", "--include=optional", "--omit=dev", "--no-audit", "--no-fund", "--registry=https://registry.npmjs.org", "--userconfig=.npmrc", "--globalconfig=.npmrc-global"];
 }
@@ -59,7 +60,10 @@ export async function verifyLockedPiPackageGraph(root, lock, target = { platform
     if (!path) continue;
     const pinned = lock.packages[`${piPath}/${path}`];
     // Pi bundles its dependency payload, so npm overrides do not replace it.
-    // Only this reviewed build-owned patch may differ from the upstream graph.
+    // Both source and replacement tarballs must match the reviewed pair.
+    const correction = matchesPiCorrection(path, entry, pinned);
+    if (correction === false) throw new Error(`Pi distribution requires the exact security correction: ${path}`);
+    if (correction === true) continue;
     if (path === "node_modules/brace-expansion" && entry.version === "5.0.9"
       && entry.integrity === "sha512-ScQ4IuvIEF1TMlP7Zt+vjJ//9zlPb2SDcxWxM3bk8s6t6GGdJ7KO1dCcTidOPJKePW30LE/2cT7wCyPho9/Wxg=="
       && entry.resolved === "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.9.tgz"
@@ -128,7 +132,7 @@ export async function resolvePiBundledNpm(nodeRoot) {
     const info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || await realpath(path) !== path) throw new Error("Pinned Pi npm has an invalid archive entry");
   }
-  if (JSON.parse(await readFile(manifest, "utf8")).version !== "11.19.0") throw new Error("Pinned Pi Node archive has an unexpected npm version");
+  if (JSON.parse(await readFile(manifest, "utf8")).version !== PI_NODE_BUNDLED_NPM) throw new Error("Pinned Pi Node archive has an unexpected npm version");
   return entry;
 }
 
@@ -187,10 +191,12 @@ export async function materializePiDistribution({ outputRoot, nodeExecutable, np
     // .npmrc. Public registry downloads need no private application credential.
     const environment = Object.fromEntries(["PATH", "LANG", "LC_ALL", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"].flatMap((key) => typeof process.env[key] === "string" ? [[key, process.env[key]]] : []));
     environment.HOME = buildHome;
+    assertPiBuildInputs(await readFile(join(runtimeRoot, "package.json")), await readFile(join(runtimeRoot, "package-lock.json")));
     // npm 10 prunes non-host packages bundled by upstream Pi, unlike the npm
-    // 11.19.0 used to qualify this complete closure. Public setup must use the
+    // 11.21.3 used to qualify this complete closure. Public setup must use the
     // npm pinned by the verified Node archive, never whichever npm is on PATH.
-    await runOwned(bundledNpm ? node : npmExecutable, [...(bundledNpm ? [bundledNpm] : []), ...piDistributionInstallCommand()], { cwd: runtimeRoot, env: environment, timeout: 300_000, maxBuffer: 4 * 1024 * 1024 });
+    const install = cwd => runOwned(bundledNpm ? node : npmExecutable, [...(bundledNpm ? [bundledNpm] : []), ...piDistributionInstallCommand()], { cwd, env: environment, timeout: 300_000, maxBuffer: 4 * 1024 * 1024 });
+    await install(runtimeRoot);
     const installedLockBytes = await readFile(join(runtimeRoot, "package-lock.json"));
     if (!installedLockBytes.equals(await readFile(join(inputLockDirectory, "package-lock.json")))) throw new Error("Pi installation changed its committed lock");
     const lock = JSON.parse(installedLockBytes.toString("utf8"));
@@ -198,6 +204,7 @@ export async function materializePiDistribution({ outputRoot, nodeExecutable, np
     const braceRoot = join(runtimeRoot, "node_modules/@earendil-works/pi-coding-agent/node_modules/brace-expansion");
     await runOwned("git", ["apply", "--check", inputSecurityPatchPath], { cwd: braceRoot, env: environment, timeout: 10_000 });
     await runOwned("git", ["apply", inputSecurityPatchPath], { cwd: braceRoot, env: environment, timeout: 10_000 });
+    await applyPiSecurityOverlay(runtimeRoot, staging, install);
     const packageCount = await verifyLockedPiPackageGraph(runtimeRoot, lock);
     const wrapper = join(runtimeRoot, "node_modules/pi-acp");
     await runOwned("git", ["apply", "--check", inputPatchPath], { cwd: wrapper, env: environment, timeout: 10_000 });

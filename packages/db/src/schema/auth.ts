@@ -28,12 +28,11 @@ export const authSessions = pgTable("session", {
  * `The field "<name>" does not exist in the "account" Drizzle schema`
  * when one is missing, which surfaces as a 500 on sign-up.
  *
- * `issuer` is the account namespace Better Auth 1.7 added. It is
- * `local:credential` for email/password accounts and
- * `local:oauth:<providerId>` for social accounts that do not declare an
- * issuer of their own, and it pairs with `account_id` as the stable
- * provider-side key — hence the unique index, which mirrors the
- * `(issuer, accountId)` unique index Better Auth declares on the model.
+ * Migration 0230 adopted the issuer namespace from Better Auth 1.7.0–1.7.2.
+ * Since 1.7.3 Paperclip supplies it through the account hooks in
+ * `server/src/auth/better-auth.ts`. Keep the existing unique key and scope
+ * password operations to `local:credential` so another issuer cannot supply
+ * a credential for the same account ID.
  */
 export const authAccounts = pgTable(
   "account",

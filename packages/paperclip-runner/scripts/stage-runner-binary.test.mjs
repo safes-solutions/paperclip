@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -108,15 +108,36 @@ async function withOwnedChildren(root, action) {
   }
 }
 
+// On multicall systems sleep and echo can be the same executable and select
+// their operation by argv[0]. Staging renames both to paperclip-runnerd.
+function compileRunnerFixture(output, variant) {
+  const arch = process.platform === "darwin" ? ["-arch", process.arch === "x64" ? "x86_64" : process.arch] : [];
+  execFileSync("cc", [...arch, "-x", "c", "-o", output, "-"], {
+    timeout: 5_000,
+    input: `#include <string.h>
+#include <unistd.h>
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+  ${variant === "rebuilt"
+    ? 'return strcmp(argv[1], "rebuilt") != 0;'
+    : 'if (strcmp(argv[1], "30") == 0) return sleep(30); return strcmp(argv[1], "0") != 0;'}
+}
+`,
+  });
+}
+
 test("atomically publishes while the previous executable is running", { skip: process.platform === "win32", timeout: 15_000 }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "runnerd-stage-test-"));
   const destination = path.join(root, "paperclip-runnerd");
   await withOwnedChildren(root, async start => {
-    await stageRunnerBinary("/bin/sleep", destination);
+    const source = path.join(root, "previous-build");
+    compileRunnerFixture(source, "previous");
+    await stageRunnerBinary(source, destination);
     const previous = await stat(destination);
     const old = start(destination, ["30"]);
     await old.spawned;
-    await stageRunnerBinary("/bin/sleep", destination);
+    await stageRunnerBinary(source, destination);
+    await rm(source);
     const published = await stat(destination);
     assert.notEqual(published.ino, previous.ino);
     assert.equal(published.mode & 0o777, 0o755);
@@ -137,21 +158,12 @@ test("a source rebuild selects fresh dev bytes while preserving release binaries
   const source = path.join(packageRoot, "runner", "crates", "runner-core", "src", "main.rs");
   const built = path.join(packageRoot, "runner", "target", "release", "paperclip-runnerd");
   await withOwnedChildren(root, async start => {
-    const copyHostFixture = async (input, output) => {
-      await copyFile(input, output);
-      if (process.platform === "darwin") {
-        const slices = execFileSync("/usr/bin/lipo", ["-archs", input], { encoding: "utf8" }).trim().split(/\s+/);
-        const architecture = slices.find(value => process.arch === "arm64" ? value.startsWith("arm64") : value === "x86_64");
-        assert.ok(architecture);
-        if (slices.length > 1) execFileSync("/usr/bin/lipo", [input, "-thin", architecture, "-output", output]);
-      }
-    };
     await mkdir(path.dirname(source), { recursive: true });
     await writeFile(source, "fn main() {}\n");
     await mkdir(path.dirname(built), { recursive: true });
-    await copyHostFixture("/bin/echo", built);
+    compileRunnerFixture(built, "rebuilt");
     const previousBuild = path.join(root, "previous-build");
-    await copyHostFixture("/bin/sleep", previousBuild);
+    compileRunnerFixture(previousBuild, "previous");
     await stageRunnerBinary(previousBuild, hostTarget);
     await stageRunnerBinary(built, path.join(binaryRoot, "paperclip-runnerd"));
     const platforms = {}, releaseBytes = new Map();

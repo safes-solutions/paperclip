@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runnerMatrix } from "./catalog.js";
+import { githubJourneyCheckpoints, type GitHubReviewJourneyEvidence } from "./github-review-evidence.js";
 import { regenerateRunnerDashboard } from "./dashboard-regenerate.js";
 import { renderRunnerE2EDashboard } from "./dashboard.js";
 import {
@@ -64,6 +65,20 @@ function result(execution: MatrixExecution, status: "passed" | "failed") {
     finishedAt: "2026-08-28T00:00:01.000Z",
     durationMs: 1_000,
     cleanup: "passed",
+    ...(execution.suite.id === "github-review-journey" ? {
+      githubReviewJourney: {
+        version: 1,
+        outcome: status,
+        phase: "finished",
+        setupId: "history-fixture",
+        hosting: "paperclip-cloud",
+        targetCommit: "a".repeat(40),
+        assisted: false,
+        dependencies: [],
+        checkpoints: Object.fromEntries(githubJourneyCheckpoints.map(id => [id, status === "passed"])),
+        cleanup: { endpoint: true, pullRequest: true, branch: true, app: true },
+      } satisfies GitHubReviewJourneyEvidence,
+    } : {}),
     ...(execution.task.flow === "provider_connection" ? { providerConnection: { version: 1, outcome: status, phase: "finished", assisted: false, authFreshness: "signed-in", target: { mode: "attach", origin: "http://127.0.0.1:3100", commit: "a".repeat(40), deploymentMode: "local_trusted" }, entry: "agent", method: "api-key", checkpoints: Object.fromEntries(connectionCheckpoints.map(key => [key, true])), waits: [] } satisfies ConnectionEvidence } : {}),
   } satisfies RunnerE2EResult;
 }

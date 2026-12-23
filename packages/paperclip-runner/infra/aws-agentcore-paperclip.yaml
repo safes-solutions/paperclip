@@ -58,6 +58,11 @@ Parameters:
     Type: String
     Default: PaperclipAgentCoreMemory
     AllowedPattern: "^[a-zA-Z][a-zA-Z0-9_]{0,47}$"
+  AuditBucket:
+    Type: String
+    Default: ""
+    Description: Existing private SSE-S3 destination for access logs and private VPC rejects
+    AllowedPattern: '^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
   ContextPrefix:
     Type: String
     Default: paperclip/agentcore/development
@@ -66,6 +71,8 @@ Parameters:
 
 Conditions:
   IsPrivate: !Equals [!Ref DeploymentMode, private]
+  HasAuditBucket: !Not [!Equals [!Ref AuditBucket, ""]]
+  AuditVpcLogs: !And [!Condition IsPrivate, !Condition HasAuditBucket]
   HasGitHubOidcTrust: !Not [!Equals [!Ref GitHubOidcProviderArn, ""]]
 
 Resources:
@@ -98,6 +105,11 @@ Resources:
   ContextBucket:
     Type: AWS::S3::Bucket
     Properties:
+      LoggingConfiguration: !If
+        - HasAuditBucket
+        - DestinationBucketName: !Ref AuditBucket
+          LogFilePrefix: !Sub 'paperclip/agentcore/${AWS::StackName}/access/'
+        - !Ref AWS::NoValue
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
@@ -416,6 +428,16 @@ Resources:
         - Key: paperclip:owned
           Value: "true"
 
+  PrivateVpcRejectedTraffic:
+    Type: AWS::EC2::FlowLog
+    Condition: AuditVpcLogs
+    Properties:
+      ResourceType: VPC
+      ResourceId: !Ref PrivateVpc
+      TrafficType: REJECT
+      LogDestinationType: s3
+      LogDestination: !Sub 'arn:${AWS::Partition}:s3:::${AuditBucket}/paperclip/agentcore/${AWS::StackName}/flow/'
+
   PrivateSubnetA:
     Type: AWS::EC2::Subnet
     Condition: IsPrivate
@@ -475,6 +497,7 @@ Resources:
     Condition: IsPrivate
     Properties:
       GroupId: !Ref HarnessSecurityGroup
+      Description: HTTPS from the private harness to interface endpoints
       IpProtocol: tcp
       FromPort: 443
       ToPort: 443
@@ -485,6 +508,7 @@ Resources:
     Condition: IsPrivate
     Properties:
       GroupId: !Ref EndpointSecurityGroup
+      Description: HTTPS from the private harness security group
       IpProtocol: tcp
       FromPort: 443
       ToPort: 443

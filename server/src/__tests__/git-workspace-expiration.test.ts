@@ -830,8 +830,17 @@ describeEmbeddedPostgres("reconstructable Git expiration", () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.cwd, ".git"), `gitdir: ${path.join(f.cwd, "missing-admin")}\n`);
     const result = await f.expire();
-    expect(result).toMatchObject({ expired: false, skipReason: "inspection_failed",
-      failure: { name: "Error", code: expect.any(String), at: expect.stringMatching(/^at /), stderr: expect.stringContaining("not a git repository") } });
+    expect(result).toMatchObject({
+      expired: false,
+      skipReason: "inspection_failed",
+      failure: {
+        name: "Error",
+        code: "128",
+        at: expect.stringMatching(/^at /),
+        // Git versions differ on whether they name the missing gitdir or the invalid gitfile.
+        stderr: expect.stringMatching(/^fatal: (?:not a git repository|gitfile does not point to a valid repository):/),
+      },
+    });
     expect(await exists(f.cwd)).toBe(true);
   });
 
