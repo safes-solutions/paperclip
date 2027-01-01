@@ -8,7 +8,7 @@ overrides:
   shell-quote@<1.11.0: 1.11.0
   follow-redirects@<1.16.2: 1.16.2
   '@grpc/grpc-js@>=1.14.0 <1.14.5': 1.14.5
-  tar@>=7 <8.1.9: ^8.1.9
+  tar@>=7 <8.2.3: ^8.2.3
   ws@>=8 <8.23.4: ^8.23.4
 
 importers:
@@ -960,8 +960,8 @@ packages:
     resolution: {integrity: sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==}
     engines: {node: '>=8'}
 
-  tar@8.1.12:
-    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
+  tar@8.2.4:
+    resolution: {integrity: sha512-AuMVS/ogNu+hQOm99w0Xp5ploZmO7EbPxXEV7hwy3E5IWj5eRdoO8CaXRdHHhascsTVN7DcGrVTb/YWpOajjiw==}
     engines: {node: '>=22'}
 
   tinybench@2.9.0:
@@ -1345,7 +1345,7 @@ snapshots:
       pathe: 2.0.3
       shell-quote: 1.12.0
       socket.io-client: 4.8.4
-      tar: 8.1.12
+      tar: 8.2.4
       tinyglobby: 0.2.17
       tslib: 2.8.1
       ws: 8.23.4
@@ -2188,7 +2188,7 @@ snapshots:
     dependencies:
       ansi-regex: 5.0.1
 
-  tar@8.1.12: {}
+  tar@8.2.4: {}
 
   tinybench@2.9.0: {}
 

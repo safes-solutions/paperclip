@@ -13,7 +13,7 @@ RUN cargo build --locked --release -j 2 -p paperclip-runner-core --bin paperclip
     && strip /workspace/packages/paperclip-runner/runner/target/release/paperclip-runnerd
 
 FROM node:24.24.0-bookworm@sha256:6d0f2491e51b4048eed896495be5b492622e469ccfd8f232ca01304ad639c40c AS provider-pack-build
-RUN corepack enable && corepack prepare pnpm@10.34.10 --activate
+RUN corepack enable && corepack prepare pnpm@10.34.11 --activate
 # Bound build-time memory on hosts that expose many CPUs but little RAM.
 # These settings belong only to this build stage, never the runtime image.
 ENV NODE_OPTIONS=--max-old-space-size=1024 \
