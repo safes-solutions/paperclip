@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 // PR #13470 uses the code-owner-reviewed default branch for this first-party workflow.
 const ordinaryPrTrustedWorkflowRevision = "master";
-const forkPrTrustedWorkflowRevision = "f9a6da2e33d83444f734a5fec02f892cb9275f2a";
+const forkPrTrustedWorkflowRevision = "06df6fee231b339c4565b326abf3b895416a1b75";
 const fullStackTestNeeds =
   /needs:\s*\[\s*authorize,\s*target_lock,\s*catalog,\s*daytona_image,\s*build_runner_artifacts,\s*build_remote_provider_pack,?\s*\]/u;
 const buildRunnerNeeds =

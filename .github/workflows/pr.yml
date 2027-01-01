@@ -17,7 +17,7 @@ jobs:
       github.repository == 'safes-solutions/paperclip' &&
       (github.event.action != 'labeled' || github.event.label.name == 'profile-ci')
     # Pin a workflow compatible with the fork's pnpm version and test layout.
-    uses: safes-solutions/paperclip/.github/workflows/pr-trusted.yml@f9a6da2e33d83444f734a5fec02f892cb9275f2a
+    uses: safes-solutions/paperclip/.github/workflows/pr-trusted.yml@06df6fee231b339c4565b326abf3b895416a1b75
 
   upstream:
     if: >-
