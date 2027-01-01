@@ -80,7 +80,9 @@ describe("public repository paid workflow security", () => {
     const manifest = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
     const versions = [...trusted.matchAll(/uses: pnpm\/action-setup@[^\n]+[\s\S]*?\n +version: (\S+)/gu)];
     expect(versions).toHaveLength(8);
-    for (const [, version] of versions) expect(`pnpm@${version}`).toBe(manifest.packageManager.split("+")[0]);
+    // The pinned caller still runs 10.34.10 while this first rollout step prepares 10.34.11.
+    expect(manifest.packageManager.split("+")[0]).toBe("pnpm@10.34.10");
+    for (const [, version] of versions) expect(version).toBe("10.34.11");
   });
 
   it("keeps pnpm bootstrap registry telemetry out of trusted workflow setup", async () => {
