@@ -18,7 +18,7 @@ const workspaceRoot = resolve(packageRoot, "../..");
 const lockDirectory = join(packageRoot, "scripts/pi-distribution");
 const patchPath = join(workspaceRoot, "patches/pi-acp@0.0.33.patch");
 const securityPatchPath = join(workspaceRoot, "patches/brace-expansion@5.0.9.patch");
-export const PI_BRACE_SECURITY_PATCH_SHA256 = "5273a195b952f233336122842faaf650193c04f36b9359d20d4d63079b0ce814";
+export const PI_BRACE_SECURITY_PATCH_SHA256 = "6c238c68c9f7e10e542601b2898bb67cf37da7bf0cc39f74d1a6c48bbfd0d028";
 const supportedTargets = new Set(["darwin-arm64", "darwin-x64", "linux-x64"]);
 export const PI_DISTRIBUTION_PINS = Object.freeze({
   wrapper: "0.0.33", runtime: "1.0.0", sdk: "0.26.0", zod: "3.25.76", nodeVersion: PI_NODE_VERSION, undici: PI_RUNTIME_UNDICI, nodeBundledUndici: PI_NODE_BUNDLED_UNDICI,
@@ -67,9 +67,9 @@ export async function verifyLockedPiPackageGraph(root, lock, target = { platform
     if (path === "node_modules/brace-expansion" && entry.version === "5.0.9"
       && entry.integrity === "sha512-ScQ4IuvIEF1TMlP7Zt+vjJ//9zlPb2SDcxWxM3bk8s6t6GGdJ7KO1dCcTidOPJKePW30LE/2cT7wCyPho9/Wxg=="
       && entry.resolved === "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.9.tgz"
-      && pinned?.version === "5.0.12"
-      && pinned.integrity === "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ=="
-      && pinned.resolved === "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz") continue;
+      && pinned?.version === "5.1.6"
+      && pinned.integrity === "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw=="
+      && pinned.resolved === "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz") continue;
     if (!pinned || pinned.version !== entry.version || (entry.integrity !== undefined && pinned.integrity !== entry.integrity) || pinned.resolved !== entry.resolved) throw new Error(`Pi distribution dropped or changed shrinkwrapped package ${path}`);
   }
   return verified;

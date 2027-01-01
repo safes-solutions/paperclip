@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = path.resolve(import.meta.dirname, "../..");
 // PR #13470 uses the code-owner-reviewed default branch for this first-party workflow.
 const ordinaryPrTrustedWorkflowRevision = "master";
-const forkPrTrustedWorkflowRevision = "f9a6da2e33d83444f734a5fec02f892cb9275f2a";
+const forkPrTrustedWorkflowRevision = "06df6fee231b339c4565b326abf3b895416a1b75";
 const fullStackTestNeeds =
   /needs:\s*\[\s*authorize,\s*target_lock,\s*catalog,\s*daytona_image,\s*build_runner_artifacts,\s*build_remote_provider_pack,?\s*\]/u;
 const buildRunnerNeeds =
@@ -80,9 +80,21 @@ describe("public repository paid workflow security", () => {
     const manifest = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
     const versions = [...trusted.matchAll(/uses: pnpm\/action-setup@[^\n]+[\s\S]*?\n +version: (\S+)/gu)];
     expect(versions).toHaveLength(8);
-    // The pinned caller still runs 10.34.10 while this first rollout step prepares 10.34.11.
-    expect(manifest.packageManager.split("+")[0]).toBe("pnpm@10.34.10");
-    for (const [, version] of versions) expect(version).toBe("10.34.11");
+    for (const [, version] of versions) expect(`pnpm@${version}`).toBe(manifest.packageManager.split("+")[0]);
+  });
+
+  it("uses the selected checkout's pnpm for manual images and release verification", async () => {
+    for (const [file, count] of [["docker-runner-check.yml", 1], ["release-verify.yml", 7]] as const) {
+      const workflow = await readFile(path.join(repositoryRoot, ".github/workflows", file), "utf8");
+      const steps = workflow.split(/\n(?= {6}- )/u);
+      const setup = steps.flatMap((step, index) => step.includes("uses: pnpm/action-setup@") ? [index] : []);
+      expect(setup, file).toHaveLength(count);
+      for (const index of setup) {
+        expect(steps[index - 1], file).toContain("uses: actions/checkout@");
+        expect(steps[index - 1], file).toMatch(/^\s+ref: .*(inputs\.ref|target_sha)/mu);
+        expect(steps[index], file).not.toMatch(/^\s+(version|package_json_file):/mu);
+      }
+    }
   });
 
   it("keeps pnpm bootstrap registry telemetry out of trusted workflow setup", async () => {

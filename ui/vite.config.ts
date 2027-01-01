@@ -53,9 +53,9 @@ export default defineConfig(({ mode }) => ({
         }
       : undefined,
   resolve: {
+    dedupe: ["lexical"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
-      lexical: path.resolve(__dirname, "./node_modules/lexical/dist/Lexical.mjs"),
     },
   },
   server: {

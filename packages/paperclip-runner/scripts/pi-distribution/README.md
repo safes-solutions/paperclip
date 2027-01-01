@@ -4,7 +4,7 @@ The Pi 1.0.0 npm archive includes its own shrinkwrap and bundled dependencies.
 An outer lock update can pass `npm ci` while the bundled files still contain the
 previous versions. Always use the runner materializer to build this runtime.
 
-By default, profile 29 uses the verified Node 24.24.0 archive, including
+By default, profile 30 uses the verified Node 24.24.0 archive, including
 its bundled npm 11.21.3 and built-in Undici 7.30.4.
 The official [Node release checksums](https://nodejs.org/dist/v24.24.0/SHASUMS256.txt)
 cover the archives. The runner also checks each executable's hash and size.
@@ -26,12 +26,12 @@ brace-expansion patch still applies.
 | Runtime package | Installed version |
 | --- | --- |
 | cross-spawn | 7.1.1 |
-| minimatch | 11.0.20 |
-| @isaacs/nonrecursive-glob-match | 1.1.9 |
+| minimatch | 11.0.33 |
+| @isaacs/nonrecursive-glob-match | 1.1.15 |
 | semver | 7.8.6 |
 | undici | 8.14.1 |
 | ws | 8.23.4 |
-| brace-expansion | 5.0.12 |
+| brace-expansion | 5.1.6 |
 
 Publisher metadata and its shrinkwrap retain the upstream version declarations
 for verification. Inspect the installed package directories and their bytes when

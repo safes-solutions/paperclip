@@ -90,9 +90,27 @@ vi.mock("./installation-integrity.js", () => ({ verifyNativeAcpxInstallation: vi
 
 describe("Copilot build-owned installation", () => {
   it("admits the current profile with environment launch preparation", () => {
-    expect(QUALIFIED_ACPX_PROFILES.copilot.agentProfileVersion).toBe(59);
+    expect(QUALIFIED_ACPX_PROFILES.copilot.agentProfileVersion).toBe(60);
     expect(QUALIFIED_ACPX_PROFILES.copilot.qualificationStatus).toBeUndefined();
-    expect(QUALIFIED_ACPX_PROFILES.copilot.commandDigest).toBe("sha256:083a6d9d7ee18e85c9eb904cf74abd3bc65aa3576271ef818815798a58118329");
+    expect(QUALIFIED_ACPX_PROFILES.copilot.commandDigest).toBe("sha256:01c08ea7f467608e9afba8c4b15a5e71745dd3c66b87bdb72fb142b846248e28");
+  });
+
+  it("binds Pi compatibility in v60 and only decodes v59 for recovery", async () => {
+    const prior = JSON.parse(readFileSync(new URL("../../../test/fixtures/copilot-profile-v59-identity.json", import.meta.url), "utf8"));
+    const current = JSON.parse(readFileSync(new URL("../../../test/fixtures/copilot-profile-v60-identity.json", import.meta.url), "utf8"));
+    expect(prior.commandDigest).toBe("sha256:083a6d9d7ee18e85c9eb904cf74abd3bc65aa3576271ef818815798a58118329");
+    expect(Object.keys(current.declaration).sort()).toEqual(Object.keys(prior.declaration).sort());
+    expect(Object.keys(current.declaration).filter(key => current.declaration[key] !== prior.declaration[key]).sort()).toEqual([
+      "agentProfileVersion", "profileCompatibilitySourceSha256",
+    ]);
+    expect(isSupportedAcpxProfileVersion("copilot", 59)).toBe(true);
+    vi.mocked(verifyNativeAcpxInstallation).mockClear();
+    await expect(verifyCopilotInstallation({
+      ...QUALIFIED_ACPX_PROFILES.copilot,
+      agentProfileVersion: 59,
+      commandDigest: prior.commandDigest,
+    })).rejects.toThrow("exact pinned");
+    expect(verifyNativeAcpxInstallation).not.toHaveBeenCalled();
   });
 
   it("binds the shared runtime changes in v59 and only decodes v58 for recovery", async () => {
