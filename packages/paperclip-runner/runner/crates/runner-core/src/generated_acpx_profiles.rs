@@ -47,7 +47,7 @@ pub(crate) fn acpx_release_profile(agent: &str) -> Option<AcpxReleaseProfile> {
             agent_runtime_package: None,
             agent_runtime_version: None,
             command_digest:
-                "sha256:083a6d9d7ee18e85c9eb904cf74abd3bc65aa3576271ef818815798a58118329",
+                "sha256:01c08ea7f467608e9afba8c4b15a5e71745dd3c66b87bdb72fb142b846248e28",
             requires_provider_policy: true,
         },
         "claude" => AcpxReleaseProfile {

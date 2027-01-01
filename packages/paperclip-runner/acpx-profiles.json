@@ -32,12 +32,12 @@
       "requiresProviderPolicy": true
     },
     "copilot": {
-      "agentProfileVersion": 59,
+      "agentProfileVersion": 60,
       "agentServerPackage": "@github/copilot",
       "agentServerVersion": "1.0.88",
       "agentRuntimePackage": null,
       "agentRuntimeVersion": null,
-      "commandDigest": "sha256:083a6d9d7ee18e85c9eb904cf74abd3bc65aa3576271ef818815798a58118329",
+      "commandDigest": "sha256:01c08ea7f467608e9afba8c4b15a5e71745dd3c66b87bdb72fb142b846248e28",
       "requiresProviderPolicy": true
     },
     "claude": {
