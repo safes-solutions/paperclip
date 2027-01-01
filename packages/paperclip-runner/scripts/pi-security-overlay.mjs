@@ -8,11 +8,11 @@ import { PI_DISTRIBUTION_LOCK_SHA256 } from "../src/drivers/acpx/pi-node-pins.ts
 // The extra dependency belongs to minimatch 11. No other changes are allowed.
 const corrections = {
   "cross-spawn": { original: "7.0.6", version: "7.1.1" },
-  "minimatch": { original: "10.2.6", version: "11.0.20" },
+  "minimatch": { original: "10.2.6", version: "11.0.33" },
   "semver": { original: "7.8.5", version: "7.8.6" },
   "undici": { original: "8.10.2", version: "8.14.1" },
   "ws": { original: "8.21.0", version: "8.23.4" },
-  "@isaacs/nonrecursive-glob-match": { original: null, version: "1.1.9" },
+  "@isaacs/nonrecursive-glob-match": { original: null, version: "1.1.15" },
 };
 const pi = "node_modules/@earendil-works/pi-coding-agent";
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -48,7 +48,7 @@ const integrity = {
   },
   "minimatch": {
     original: "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A==",
-    replacement: "sha512-X7fy4MvfXcAfczUoo+PJm3HGgJQW6AeDXTjrfTSj3CQe7kWrSP34FataWix0jI5+nyhWFoLtnP9nuyKWjpOqhw==",
+    replacement: "sha512-c3tJtUdqWVMukGJK5Zuw5Ch4dWm3iUYV6+dnHEiAoXedMbXpXBJiP21ZOiUOlYQmsgvORlVZih5gVlDqGQ0ddw==",
   },
   "semver": {
     original: "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",

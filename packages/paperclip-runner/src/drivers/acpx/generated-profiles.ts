@@ -22,12 +22,12 @@ export const QUALIFIED_ACPX_PROFILE_DATA = {
     "protocolVersion": 1,
     "acpxVersion": "0.13.1",
     "agent": "pi",
-    "agentProfileVersion": 29,
+    "agentProfileVersion": 30,
     "agentServerPackage": "pi-acp",
     "agentServerVersion": "0.0.33",
     "agentRuntimePackage": "@earendil-works/pi-coding-agent",
     "agentRuntimeVersion": "1.0.0",
-    "commandDigest": "sha256:8070c54495214c6af47ea719c4f9a0faaf7e995768b02d518d13be3a268fe4e5",
+    "commandDigest": "sha256:3ce8f819268f056c15353fa444805cb746fb42182f4dd1977babf15fb98e1af5",
     "permissionPolicy": "interactive"
   },
   "cursor": {

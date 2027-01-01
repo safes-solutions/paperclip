@@ -5,8 +5,6 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { MarkdownEditor } from "./MarkdownEditor";
 
-// Exercise the real plugin graph. A second Lexical instance can send the editor
-// into its plain-text fallback even when the dependency versions match.
 it("mounts the rich editor with formatting and Paperclip mentions", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);

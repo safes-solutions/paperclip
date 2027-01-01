@@ -83,6 +83,20 @@ describe("public repository paid workflow security", () => {
     for (const [, version] of versions) expect(`pnpm@${version}`).toBe(manifest.packageManager.split("+")[0]);
   });
 
+  it("uses the selected checkout's pnpm for manual images and release verification", async () => {
+    for (const [file, count] of [["docker-runner-check.yml", 1], ["release-verify.yml", 7]] as const) {
+      const workflow = await readFile(path.join(repositoryRoot, ".github/workflows", file), "utf8");
+      const steps = workflow.split(/\n(?= {6}- )/u);
+      const setup = steps.flatMap((step, index) => step.includes("uses: pnpm/action-setup@") ? [index] : []);
+      expect(setup, file).toHaveLength(count);
+      for (const index of setup) {
+        expect(steps[index - 1], file).toContain("uses: actions/checkout@");
+        expect(steps[index - 1], file).toMatch(/^\s+ref: .*(inputs\.ref|target_sha)/mu);
+        expect(steps[index], file).not.toMatch(/^\s+(version|package_json_file):/mu);
+      }
+    }
+  });
+
   it("keeps pnpm bootstrap registry telemetry out of trusted workflow setup", async () => {
     for (const workflowName of [
       "runner-full-stack-e2e.yml",

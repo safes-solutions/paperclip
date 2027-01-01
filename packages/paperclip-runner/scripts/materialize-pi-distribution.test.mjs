@@ -32,12 +32,12 @@ test("distribution lock closes exact wrapper, SDK and upstream Pi graph with int
   const lock = JSON.parse(await readFile(new URL("./pi-distribution/package-lock.json", import.meta.url), "utf8"));
   assert.deepEqual(lock.packages[""].dependencies, pkg.dependencies);
   assert.equal(pkg.overrides, undefined);
-  assert.equal(lock.packages["node_modules/@earendil-works/pi-coding-agent/node_modules/brace-expansion"].version, "5.0.12");
+  assert.equal(lock.packages["node_modules/@earendil-works/pi-coding-agent/node_modules/brace-expansion"].version, "5.1.6");
   const patch = await readFile(new URL("../../../patches/brace-expansion@5.0.9.patch", import.meta.url));
   assert.equal(createHash("sha256").update(patch).digest("hex"), PI_BRACE_SECURITY_PATCH_SHA256);
   for (const [name, version] of Object.entries({
-    "cross-spawn": "7.1.1", minimatch: "11.0.20", semver: "7.8.6", undici: "8.14.1",
-    ws: "8.23.4", "@isaacs/nonrecursive-glob-match": "1.1.9",
+    "cross-spawn": "7.1.1", minimatch: "11.0.33", semver: "7.8.6", undici: "8.14.1",
+    ws: "8.23.4", "@isaacs/nonrecursive-glob-match": "1.1.15",
   })) {
     assert.equal(lock.packages[`node_modules/@earendil-works/pi-coding-agent/node_modules/${name}`].version, version);
   }
@@ -106,7 +106,7 @@ test("the brace-expansion exception only permits the exact reviewed security cor
   await write(`${pi}/npm-shrinkwrap.json`, JSON.stringify({ version: "1.0.0", lockfileVersion: 3, packages: { "node_modules/brace-expansion": old } }));
   await write(`${pi}/node_modules/brace-expansion/package.json`, JSON.stringify({ version: "5.0.9" }));
   await assert.rejects(verifyLockedPiPackageGraph(root, minimal), /differs from its lock/);
-  await write(`${pi}/node_modules/brace-expansion/package.json`, JSON.stringify({ version: "5.0.12" }));
+  await write(`${pi}/node_modules/brace-expansion/package.json`, JSON.stringify({ version: "5.1.6" }));
   assert.equal(await verifyLockedPiPackageGraph(root, minimal), 2);
   for (const field of ["version", "resolved", "integrity"]) {
     const tampered = structuredClone(minimal); tampered.packages[`${pi}/node_modules/brace-expansion`][field] += "-changed";
